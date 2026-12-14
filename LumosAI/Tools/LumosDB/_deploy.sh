@@ -46,7 +46,7 @@ fi
 # We use Google's pre-built toolbox image which we cannot modify, so we must mount
 # tools.yaml at runtime via Cloud Run's --set-secrets mounting mechanism.
 # tools.yaml itself doesn't contain secrets - it references environment variables
-# like ${SQL_USER}, ${SQL_PASSWORD} which are populated from the lumos secret.
+# like ${SQL_USER} and ${LUMOSDB_SQL_PASSWORD}. The password comes from its own secret (below).
 TOOLS_SECRET_NAME="${SERVICE_NAME}-tools-yaml"
 if gcloud secrets describe "$TOOLS_SECRET_NAME" --project="$PROJECT_ID" >/dev/null 2>&1; then
     echo "🔄 Updating tools.yaml..."
@@ -92,11 +92,39 @@ if [ -z "$SQL_PROJECT" ] || [ -z "$SQL_REGION" ] || [ -z "$SQL_INSTANCE" ] || [ 
   exit 1
 fi
 
+# The database password reaches Cloud Run as a secret reference, never as a plain
+# environment variable: plain variables are visible to anyone who can view the
+# service and are kept in every revision. Copy it from the lumos secret into its own
+# secret, sent on stdin so it is never a command-line argument, and only add a
+# version when it has changed.
+PASSWORD_SECRET_NAME="${SERVICE_NAME}-sql-password"
+if gcloud secrets describe "$PASSWORD_SECRET_NAME" --project="$PROJECT_ID" >/dev/null 2>&1; then
+  CURRENT_PASSWORD=$(gcloud secrets versions access latest --secret="$PASSWORD_SECRET_NAME" --project="$PROJECT_ID" 2>/dev/null || echo "")
+  if [ "$CURRENT_PASSWORD" = "$SQL_PASSWORD" ]; then
+    echo "🔐 Database password secret is up to date."
+  else
+    echo "🔐 Updating database password secret..."
+    printf '%s' "$SQL_PASSWORD" | gcloud secrets versions add "$PASSWORD_SECRET_NAME" --data-file=- --project="$PROJECT_ID" --format=none
+  fi
+  unset CURRENT_PASSWORD
+else
+  echo "🔐 Creating database password secret..."
+  printf '%s' "$SQL_PASSWORD" | gcloud secrets create "$PASSWORD_SECRET_NAME" --data-file=- --replication-policy=automatic --project="$PROJECT_ID" --format=none
+fi
+unset SQL_PASSWORD LUMOS_SECRETS
+
+# Only the service's own account may read it (idempotent)
+gcloud secrets add-iam-policy-binding "$PASSWORD_SECRET_NAME" \
+  --member="serviceAccount:${TOOL_SERVICE_ACCOUNT}" \
+  --role="roles/secretmanager.secretAccessor" \
+  --condition=None \
+  --project="$PROJECT_ID" --format=none
+
 # Build environment variable string for Cloud Run
 # Note: GOOGLE_GENAI_USE_VERTEXAI=True is essential for the agent to access the gemini model.
 ENV_VARS="GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=$REGION,GOOGLE_GENAI_USE_VERTEXAI=True,NODE_ENV=$LUMOS_ENVIRONMENT"
 ENV_VARS="$ENV_VARS,SQL_PROJECT=$SQL_PROJECT,SQL_REGION=$SQL_REGION,SQL_INSTANCE=$SQL_INSTANCE"
-ENV_VARS="$ENV_VARS,SQL_DATABASE=$SQL_DATABASE,SQL_USER=$SQL_USER,SQL_PASSWORD=$SQL_PASSWORD"
+ENV_VARS="$ENV_VARS,SQL_DATABASE=$SQL_DATABASE,SQL_USER=$SQL_USER"
 ENV_VARS="$ENV_VARS,DEMO_MODE=${DEMO_MODE:-False},DEMO_ALLOW_EDITS=${DEMO_ALLOW_EDITS:-False}"
 ENV_VARS="$ENV_VARS,MAX_IMPORT_DAYS=${MAX_IMPORT_DAYS:-},GITHUB_REPO_URL=${GITHUB_REPO_URL:-}"
 
@@ -144,12 +172,12 @@ echo "🚢 Deploying to Cloud Run ($SERVICE_NAME) in region $REGION..."
 # but add the agent service account (further below) as an invoker so that agents can call it.
 # This prevents us from having to give the agent additional perms, like DB access.
 # We mount tools.yaml from a secret (required because we can't modify Google's pre-built image)
-# and pass database credentials via environment variables.
+# and pass the database password as a secret reference (LUMOSDB_SQL_PASSWORD).
 if ! gcloud run deploy "$SERVICE_NAME" \
     --image="$IMAGE_URL" \
     --region="$REGION" \
     --service-account="$TOOL_SERVICE_ACCOUNT" \
-    --set-secrets="/app/tools.yaml=$TOOLS_SECRET_NAME:latest" \
+    --set-secrets="/app/tools.yaml=$TOOLS_SECRET_NAME:latest,LUMOSDB_SQL_PASSWORD=$PASSWORD_SECRET_NAME:latest" \
     --set-env-vars="$ENV_VARS" \
     --args="$ARGS_CSV" \
     --no-allow-unauthenticated; then

@@ -41,7 +41,8 @@ fi
 
 # Extract SQL credentials from secrets (only user and password)
 export SQL_USER=$(echo "$LUMOS_SECRETS" | jq -r '.database.user // empty')
-export SQL_PASSWORD=$(echo "$LUMOS_SECRETS" | jq -r '.database.password // empty')
+# Named LUMOSDB_SQL_PASSWORD to match tools.yaml (on Cloud Run it comes from its own secret)
+export LUMOSDB_SQL_PASSWORD=$(echo "$LUMOS_SECRETS" | jq -r '.database.password // empty')
 
 # Use environment variables for database connection metadata
 export SQL_PROJECT="${PROJECT_ID}"
@@ -50,7 +51,7 @@ export SQL_INSTANCE="${SQL_INSTANCE}"
 export SQL_DATABASE="${SQL_DATABASE:-lumos}"
 
 # Validate required SQL fields
-REQUIRED_SQL_VARS=(SQL_PROJECT SQL_REGION SQL_INSTANCE SQL_DATABASE SQL_USER SQL_PASSWORD)
+REQUIRED_SQL_VARS=(SQL_PROJECT SQL_REGION SQL_INSTANCE SQL_DATABASE SQL_USER LUMOSDB_SQL_PASSWORD)
 for v in "${REQUIRED_SQL_VARS[@]}"; do
   if [ -z "${!v:-}" ]; then
     echo_err "ERROR: Missing required variable $v. Database connection metadata should be set in environment (PROJECT_ID, REGION, SQL_INSTANCE, SQL_DATABASE), credentials should be in secrets."

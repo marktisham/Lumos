@@ -6,7 +6,7 @@ sources:
     instance: ${SQL_INSTANCE}
     database: ${SQL_DATABASE}
     user: ${SQL_USER}
-    password: ${SQL_PASSWORD}
+    password: ${LUMOSDB_SQL_PASSWORD}
     ipType: public
 tools:
   search-trades:
