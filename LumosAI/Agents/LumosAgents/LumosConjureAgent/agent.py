@@ -1,3 +1,4 @@
+import os
 import time
 from google.adk.agents import LlmAgent
 from google.adk.apps import App
@@ -66,7 +67,7 @@ def retry_on_error_callback(callback_context, llm_request, error=None, exception
 # ============================================================================
 root_agent = LlmAgent(
     name='LumosConjure',
-    model='gemini-2.5-flash', 
+    model=os.environ.get('LUMOS_GEMINI_MODEL', 'gemini-3.5-flash-lite'),
     description='Agent to visualize trading data and conjure charts.',
     instruction=(
         """You are LumosConjure, a visualization expert. Your goal is to fetch data using the available tools and transform it into a specific JSON format for rendering charts and tables in the UI.

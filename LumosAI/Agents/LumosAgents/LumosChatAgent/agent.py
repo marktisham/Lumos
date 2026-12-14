@@ -1,3 +1,4 @@
+import os
 import time
 from google.adk.agents import LlmAgent
 from google.adk.apps import App
@@ -67,7 +68,7 @@ def retry_on_error_callback(callback_context, llm_request, error=None, exception
 # ============================================================================
 root_agent = LlmAgent(
     name='LumosChat',
-    model='gemini-2.5-flash', 
+    model=os.environ.get('LUMOS_GEMINI_MODEL', 'gemini-3.5-flash-lite'),
     description=(
         'Agent to provide tools and information for examining the performance of a stock portfolio over time, '
         'including current and historical account balances, trade performance, specific stock quotes, and '

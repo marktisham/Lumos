@@ -34,4 +34,6 @@ else
 fi
 
 echo "Load ADK web interface at http://127.0.0.1:8000"
+# Gemini 3.x models are served only from the global endpoint
+export GOOGLE_CLOUD_LOCATION="${LUMOS_GEMINI_LOCATION:-global}"
 adk web
