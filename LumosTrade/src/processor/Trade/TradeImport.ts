@@ -1,3 +1,4 @@
+import { describeError } from '../../utils/LogRedaction';
 import { DataAccess } from '../../database/DataAccess';
 import { Account } from '../../interfaces/Account';
 import { BrokerClient } from '../../interfaces/BrokerClient';
@@ -46,7 +47,7 @@ export class TradeImport {
         tradeCount += completedTrades.length;
       } catch (error) {
         errorCount++;
-        console.error(`Error processing trades for account ${account.Name} (${account.AccountID}), symbol ${symbol}:`, error);
+        console.error(`Error processing trades for account ${account.Name} (${account.AccountID}), symbol ${symbol}:`, describeError(error));
       }
     }
     if(errorCount >0) {

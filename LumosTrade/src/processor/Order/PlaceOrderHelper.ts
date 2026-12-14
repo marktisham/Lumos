@@ -1,3 +1,4 @@
+import { describeError } from '../../utils/LogRedaction';
 import { ETClient } from '../../Brokers/ETrade/ETClient';
 import { DataAccess } from '../../database/DataAccess';
 import { BrokerManager } from '../BrokerManager';
@@ -177,7 +178,7 @@ export class PlaceOrderHelper {
       
       return quotesMap;
     } catch (err) {
-      console.warn('Failed to refresh quotes for orders:', err);
+      console.warn('Failed to refresh quotes for orders:', describeError(err));
       return new Map<string, Quote>();
     }
   }
@@ -207,7 +208,7 @@ export class PlaceOrderHelper {
         await DataAccess.UpsertPlaceOrder(order);
       }
     } catch (err) {
-      console.error('RefreshOrderStatus failed:', err);
+      console.error('RefreshOrderStatus failed:', describeError(err));
     }
   }
 
@@ -251,7 +252,7 @@ export class PlaceOrderHelper {
       const acctOrders = await client.GetOrders(acct as Account, fromDate, false);
       ordersCache.set(accountId, acctOrders);
     } catch (err) {
-      console.error(`Failed to fetch orders for account ${accountId}:`, err);
+      console.error(`Failed to fetch orders for account ${accountId}:`, describeError(err));
       ordersCache.set(accountId, null);
     }
   }

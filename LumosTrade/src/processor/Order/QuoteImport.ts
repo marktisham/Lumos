@@ -1,3 +1,4 @@
+import { describeError } from '../../utils/LogRedaction';
 import { DataAccess } from '../../database/DataAccess';
 import { ETClient } from '../../Brokers/ETrade/ETClient';
 import { Quote } from '../../interfaces/Quote';
@@ -29,7 +30,7 @@ export class QuoteImport {
         await DataAccess.RefreshQuotes(quotes, account);
       }
     } catch (err) {
-      console.error('Failed to fetch or persist quotes from ETClient:', err);
+      console.error('Failed to fetch or persist quotes from ETClient:', describeError(err));
     }
 
       // Reset open trades with the latest quote values for this account.

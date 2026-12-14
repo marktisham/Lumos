@@ -16,8 +16,11 @@
  * limitations under the License.
  */
 
-import { Conductor, SCHClient, AccountImport, DataAccess, Order, OrderActionSellShort, OrderActionBuyToCover, Trade, TradeRollup, AccountRollup, Quote, OrderActionBuy, OrderActionSell, Account, ETClient, PlaceOrderDetail, PreviewOrderResponse, AccountRollupBackfill, BrokerCaller, LogHelper, TransactionImport, TradeHistoryRebuild, TradeRebuildReport, SymbolTransferHistoryBackfill, SymbolTransferBackfillReport, DataHealthCheck } from 'lumostrade';
+import { Conductor, SCHClient, AccountImport, DataAccess, Order, OrderActionSellShort, OrderActionBuyToCover, Trade, TradeRollup, AccountRollup, Quote, OrderActionBuy, OrderActionSell, Account, ETClient, PlaceOrderDetail, PreviewOrderResponse, AccountRollupBackfill, BrokerCaller, LogHelper, TransactionImport, TradeHistoryRebuild, TradeRebuildReport, SymbolTransferHistoryBackfill, SymbolTransferBackfillReport, DataHealthCheck, installConsoleRedaction } from 'lumostrade';
 import { ETClientExtended } from 'lumostrade/dist/Brokers/ETrade/ETClientExtended';
+
+// Mask credentials in console output, including raw broker API errors
+installConsoleRedaction();
 import { OptionExpectedMove } from 'lumostrade';
 import { SimulateQuotes } from 'lumostrade/dist/Brokers/Simulator/SimulateQuotes';
 

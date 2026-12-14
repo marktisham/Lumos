@@ -19,16 +19,14 @@
   </div>
 </div>
 
-<div class="home-tabs-sticky" x-data="{ activeTab: localStorage.getItem('homeTab') || 'accounts' }">
+<div class="home-tabs-sticky" id="home-tabs">
   <div class="container">
     <ul class="nav nav-tabs home-nav-tabs">
       <% (sections || []).forEach(function(section, index) { 
         var tabId = section.title.toLowerCase();
       %>
         <li class="nav-item">
-          <button class="nav-link" 
-                  :class="{ 'active': activeTab === '<%= tabId %>' }"
-                  @click="activeTab = '<%= tabId %>'; localStorage.setItem('homeTab', '<%= tabId %>')">
+          <button type="button" class="nav-link" data-home-tab="<%= tabId %>">
             <i class="<%= section.icon || 'fa-solid fa-folder' %>"></i> <%= section.title %>
           </button>
         </li>
@@ -41,10 +39,7 @@
       <% (sections || []).forEach(function(section, index) { 
         var tabId = section.title.toLowerCase();
       %>
-        <div x-show="activeTab === '<%= tabId %>'" 
-             x-transition:enter="transition ease-out duration-200"
-             x-transition:enter-start="opacity-0 transform translate-y-4"
-             x-transition:enter-end="opacity-100 transform translate-y-0">
+        <div data-home-panel="<%= tabId %>" hidden>
           <div class="row justify-content-center">
             <div class="col-lg-10">
               <div class="row g-4">
@@ -73,7 +68,7 @@
                             <ul class="home-saved-views-list">
                               <% card.shortcuts.forEach(function(shortcut) { %>
                                 <li>
-                                  <a href="<%= shortcut.url %>" @click.stop>
+                                  <a href="<%= shortcut.url %>" data-stop-click>
                                     <i class="fa-solid fa-bookmark"></i> <%= shortcut.label %>
                                   </a>
                                 </li>
@@ -100,8 +95,41 @@
   </div>
 </div>
 
+<script nonce="<%= cspNonce %>">
+(function() {
+  // Home tabs: show one section at a time and remember the choice
+  const root = document.getElementById('home-tabs');
+  if (!root) return;
+  const buttons = Array.from(root.querySelectorAll('[data-home-tab]'));
+  const panels = Array.from(root.querySelectorAll('[data-home-panel]'));
+  const ids = buttons.map(b => b.getAttribute('data-home-tab'));
+
+  function show(id, animate) {
+    buttons.forEach(b => b.classList.toggle('active', b.getAttribute('data-home-tab') === id));
+    panels.forEach(p => {
+      const on = p.getAttribute('data-home-panel') === id;
+      p.hidden = !on;
+      p.classList.remove('home-tab-enter');
+      if (on && animate) { void p.offsetWidth; p.classList.add('home-tab-enter'); }
+    });
+  }
+
+  let stored = null;
+  try { stored = localStorage.getItem('homeTab'); } catch (e) { /* storage blocked */ }
+  const initial = ids.indexOf(stored) !== -1 ? stored : (ids.indexOf('accounts') !== -1 ? 'accounts' : ids[0]);
+  if (initial) show(initial, true);
+
+  buttons.forEach(b => b.addEventListener('click', () => {
+    const id = b.getAttribute('data-home-tab');
+    show(id, true);
+    try { localStorage.setItem('homeTab', id); } catch (e) { /* storage blocked */ }
+  }));
+  root.querySelectorAll('[data-stop-click]').forEach(a => a.addEventListener('click', e => e.stopPropagation()));
+})();
+</script>
+
 <% if (demoMode) { %>
-<script>
+<script nonce="<%= cspNonce %>">
 (function() {
   // Map card URLs to their localStorage keys
   const urlToPageMap = {

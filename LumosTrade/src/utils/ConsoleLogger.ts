@@ -1,3 +1,10 @@
+import { formatLogArgs } from './LogRedaction';
+
+/**
+ * Captures console output so it can be returned to a caller (for example the refresh_brokers tool, whose
+ * output reaches the chat). Captured text goes through formatLogArgs, so errors are described without
+ * their request headers and credentials are masked.
+ */
 export class ConsoleLogger {
 	private logs: string[] = [];
 	private capturing: boolean = false;
@@ -20,19 +27,19 @@ export class ConsoleLogger {
 		this.logs = [];
 
 		console.log = (...args: any[]) => {
-			const message = args.map(arg => typeof arg === 'string' ? arg : JSON.stringify(arg)).join(' ');
+			const message = formatLogArgs(args);
 			this.logs.push(`[LOG] ${message}`);
 			this.originalConsoleLog.apply(console, args);
 		};
 
 		console.warn = (...args: any[]) => {
-			const message = args.map(arg => typeof arg === 'string' ? arg : JSON.stringify(arg)).join(' ');
+			const message = formatLogArgs(args);
 			this.logs.push(`[WARN] ${message}`);
 			this.originalConsoleWarn.apply(console, args);
 		};
 
 		console.error = (...args: any[]) => {
-			const message = args.map(arg => typeof arg === 'string' ? arg : JSON.stringify(arg)).join(' ');
+			const message = formatLogArgs(args);
 			this.logs.push(`[ERROR] ${message}`);
 			this.originalConsoleError.apply(console, args);
 		};

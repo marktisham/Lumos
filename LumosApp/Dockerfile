@@ -1,5 +1,6 @@
 # Use official Node.js LTS image
-FROM node:22-slim
+# Base image pinned by digest (multi-arch index). To update: docker buildx imagetools inspect <image:tag>
+FROM node:22.24.0-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 
 # Create app directory
 WORKDIR /app
@@ -40,6 +41,9 @@ RUN npm ci --omit=dev --no-audit --no-fund
 # Expose the port Cloud Run expects by default
 ENV PORT=8080
 EXPOSE 8080
+
+# Run as the unprivileged user that the node image provides, not root
+USER node
 
 # Start the compiled application
 CMD ["node", "dist/index.js"]

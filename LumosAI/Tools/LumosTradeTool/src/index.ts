@@ -17,6 +17,11 @@
 import express from 'express';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerTools } from './tools/registerTools.js';
+import { installConsoleRedaction } from 'lumostrade';
+
+// Mask credentials in everything written to the console. Broker API errors carry access tokens in their
+// request headers, and refresh_brokers returns captured console output to the agent.
+installConsoleRedaction();
 
 // NOTE: This service is intended to be deployed to Cloud Run and called by ADK agents
 // via Streamable HTTP MCP at the /mcp endpoint.
@@ -28,18 +33,9 @@ const port = Number(process.env.PORT ?? 8080);
 
 const app = express();
 
-// CORS middleware - required for MCP Streamable HTTP when called by agents
-app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  
-  if (req.method === 'OPTIONS') {
-    return res.sendStatus(200);
-  }
-  
-  next();
-});
+// No CORS headers: the agents call this service server to server (CORS only
+// applies to browsers), and no web page should be able to read its responses.
+app.disable('x-powered-by');
 
 app.use(express.json({ limit: '1mb' }));
 
@@ -50,12 +46,14 @@ app.get('/', (_req, res) => {
 // MCP server bootstrapping
 //
 // Add new tools under `src/tools/` and register them in `src/tools/index.ts`.
-const mcpServer = new McpServer({
-  name: 'LumosTradeTool',
-  version: '0.1.0',
-});
-
-registerTools(mcpServer);
+function createMcpServer(): McpServer {
+  const server = new McpServer({
+    name: 'LumosTradeTool',
+    version: '0.1.0',
+  });
+  registerTools(server);
+  return server;
+}
 
 // Wire MCP Streamable HTTP endpoint
 // The ADK client expects /mcp (see StreamableHTTPConnectionParams in LumosChat).
@@ -63,7 +61,7 @@ registerTools(mcpServer);
 // The MCP SDK provides a helper to attach to an HTTP framework; the exact handler
 // is implemented in a tiny adapter module so this file stays small.
 import { attachMcpStreamableHttpEndpoint } from './mcpHttpAdapter.js';
-attachMcpStreamableHttpEndpoint({ app, mcpServer, path: '/mcp' });
+attachMcpStreamableHttpEndpoint({ app, createServer: createMcpServer, path: '/mcp' });
 
 app.listen(port, () => {
   // eslint-disable-next-line no-console

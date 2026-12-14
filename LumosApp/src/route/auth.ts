@@ -4,19 +4,18 @@ import { Request, Response, NextFunction, RequestHandler } from 'express';
 import { SecretManager, LogHelper } from 'lumostrade';
 import { ZeroStateManager } from '../utils/ZeroStateManager';
 import { asyncHandler } from './asyncHandler';
+import {
+  createSessionValue, verifySessionValue, passwordMatches, sessionCookieOptions, safeNextPath,
+  isCrossSiteNavigation, sendSameSiteLoginHop,
+} from './session';
+import { isLoginBlocked, recordLoginFailure, recordLoginSuccess } from './loginRateLimit';
+import { rejectUnsafeWrite } from './csrf';
 
 // ============================================================================
 // CONSTANTS AND TYPES
 // ============================================================================
 
 export const AUTH_COOKIE = 'lumos_auth';
-
-interface AuthCookieData {
-  hash: string;
-  uid: string;
-}
-
-let cachedAuthHash: string | null = null;
 
 // ============================================================================
 // EXPORTED AUTHENTICATION FUNCTIONS
@@ -27,8 +26,12 @@ let cachedAuthHash: string | null = null;
  * Handles GET /login (display form), POST /login (authenticate), and GET /logout.
  */
 export function registerAuthRoutes(app: import('express').Express) {
-  // Login GET: show login form
+  // Login GET: show login form, or go straight on if already signed in (for example after the
+  // same-site hop that follows a link from another site)
   app.get('/login', asyncHandler(async (req, res) => {
+    if (await isAuthenticated(req)) {
+      return res.redirect(safeNextPath(req.query.next));
+    }
     const controller = await import(path.join(__dirname, '../controllers/login.js'));
     if (typeof controller.default === 'function') {
       return controller.default(req, res, (viewName: string, data: any = {}) => {
@@ -43,28 +46,17 @@ export function registerAuthRoutes(app: import('express').Express) {
 
   // Logout: clear cookie and redirect to login
   app.get('/logout', (req, res) => {
-    res.clearCookie(AUTH_COOKIE);
+    const { maxAge, ...clearOptions } = sessionCookieOptions();
+    res.clearCookie(AUTH_COOKIE, clearOptions);
     res.redirect('/login');
   });
 }
 
 /**
- * Check if a request has a valid authentication cookie.
- * Returns true if the cookie exists and the hash matches.
+ * Check if a request has a valid session cookie: correctly signed and not expired.
  */
 export async function isAuthenticated(req: Request): Promise<boolean> {
-  const authHash = await getAuthHash();
-  if (!req.cookies || !req.cookies[AUTH_COOKIE]) {
-    return false;
-  }
-  
-  try {
-    const cookieData: AuthCookieData = JSON.parse(req.cookies[AUTH_COOKIE]);
-    return cookieData.hash === authHash;
-  } catch {
-    // Invalid cookie format
-    return false;
-  }
+  return (await verifySessionValue(req.cookies?.[AUTH_COOKIE])) !== null;
 }
 
 /**
@@ -73,6 +65,14 @@ export async function isAuthenticated(req: Request): Promise<boolean> {
  */
 export function authMiddleware(publicPaths: string[] = ['/login', '/logout']): RequestHandler {
   return asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    // Refuse dot segments before anything else. A path like /login/../request/placeOrders would otherwise
+    // pass as the public /login page and then be mapped to a protected handler.
+    if (hasDotSegment(req.path)) {
+      return res.status(400).send('Bad request');
+    }
+    // Refuse cross-site writes (CSRF), including to the public login route
+    if (rejectUnsafeWrite(req, res)) return;
+
     // Handle cron auth via query string parameter
     if (req.path.startsWith('/cron')) {
       const secrets = await SecretManager.getSecrets();
@@ -94,14 +94,18 @@ export function authMiddleware(publicPaths: string[] = ['/login', '/logout']): R
       return next();
     }
 
-    // Allow login/logout routes without auth
-    if (publicPaths.some(p => req.path.startsWith(p))) return next();
+    // Allow login/logout routes without auth (exact match, so /loginx or /login/anything is not public)
+    if (publicPaths.some(p => req.path === p || req.path === `${p}/`)) return next();
 
     // All other pages must be authenticated
     if (await isAuthenticated(req)) {
       return handleAuthenticatedPageAccess(req, res, next);
     }
-    // Not authenticated: redirect to login
+    // Not authenticated. A page load from another site arrives without the SameSite=Strict cookie, so move
+    // to the login page from this site, which then sends a signed-in user on to the page.
+    if (isCrossSiteNavigation(req)) {
+      return sendSameSiteLoginHop(res, req.originalUrl);
+    }
     return res.redirect(`/login?next=${encodeURIComponent(req.originalUrl)}`);
   });
 }
@@ -111,34 +115,12 @@ export function authMiddleware(publicPaths: string[] = ['/login', '/logout']): R
 // ============================================================================
 
 /**
- * Generate and cache a secure hash of the password for cookie validation.
- * The hash is computed once and cached for subsequent calls.
- */
-async function getAuthHash(): Promise<string> {
-  if (cachedAuthHash) {
-    return cachedAuthHash;
-  }
-  const secrets = await SecretManager.getSecrets();
-  const password = secrets.LumosApp.auth.password;
-  cachedAuthHash = crypto.createHash('sha256').update(password).digest('hex');
-  return cachedAuthHash;
-}
-
-/**
- * Extract the user ID from the authentication cookie.
+ * Extract the user ID from the session cookie.
  * Returns null if the cookie is missing or invalid.
  */
-function getUserIdFromCookie(req: Request): string | null {
-  if (!req.cookies || !req.cookies[AUTH_COOKIE]) {
-    return null;
-  }
-  
-  try {
-    const cookieData: AuthCookieData = JSON.parse(req.cookies[AUTH_COOKIE]);
-    return cookieData.uid || null;
-  } catch {
-    return null;
-  }
+async function getUserIdFromCookie(req: Request): Promise<string | null> {
+  const session = await verifySessionValue(req.cookies?.[AUTH_COOKIE]);
+  return session ? session.uid : null;
 }
 
 // ============================================================================
@@ -151,22 +133,26 @@ function getUserIdFromCookie(req: Request): string | null {
  * On failure, redirects back to login with an error flag.
  */
 async function handleLoginPost(req: Request, res: Response): Promise<void> {
-  const submittedPassword = req.body.password;
+  const submittedPassword = req.body?.password;
   const secrets = await SecretManager.getSecrets();
   const correctPassword = secrets.LumosApp.auth.password;
   const clientIp = getClientIp(req);
 
-  if (submittedPassword === correctPassword) {
-    // Generate unique user ID and create auth cookie
-    const uid = generateUserId();
-    const authHash = await getAuthHash();
-    const cookieData: AuthCookieData = { hash: authHash, uid };
-    
-    // 30 days expiry
-    res.cookie(AUTH_COOKIE, JSON.stringify(cookieData), { 
-      maxAge: 30 * 24 * 60 * 60 * 1000, 
-      httpOnly: true 
+  // Too many recent failures: refuse without checking the password, so guessing gains nothing
+  if (isLoginBlocked(clientIp)) {
+    LogHelper.LogForGCP('Failed login attempt', {
+      ip: clientIp,
+      reason: 'rate limited',
     });
+    return res.redirect('/login?error=locked');
+  }
+
+  if (passwordMatches(submittedPassword, correctPassword)) {
+    recordLoginSuccess(clientIp);
+
+    // Generate unique user ID and create a signed session cookie (30 days)
+    const uid = generateUserId();
+    res.cookie(AUTH_COOKIE, await createSessionValue(uid), sessionCookieOptions());
     
     // Log successful login
     LogHelper.LogForGCP('New user login', {
@@ -176,11 +162,11 @@ async function handleLoginPost(req: Request, res: Response): Promise<void> {
       referer: req.headers['referer'] || 'none',
     });
     
-    const nextUrl = req.query.next ? String(req.query.next) : '/';
-    return res.redirect(nextUrl);
+    return res.redirect(safeNextPath(req.query.next));
   }
-  
+
   // Failed login
+  recordLoginFailure(clientIp);
   LogHelper.LogForGCP('Failed login attempt', {
     ip: clientIp,
     userAgent: req.headers['user-agent'] || 'unknown',
@@ -201,7 +187,7 @@ async function handleAuthenticatedPageAccess(req: Request, res: Response, next: 
   
   // Log authenticated page visit (excluding static resources)
   if (shouldLogPageVisit(req.path)) {
-    const uid = getUserIdFromCookie(req);
+    const uid = await getUserIdFromCookie(req);
     const clientIp = getClientIp(req);
     LogHelper.LogForGCP(`Page visited: ${req.path}`, {
       uid: uid || 'unknown',
@@ -226,14 +212,30 @@ async function handleAuthenticatedPageAccess(req: Request, res: Response, next: 
 // ============================================================================
 
 /**
+ * True if the path has a "." or ".." segment, raw or percent-encoded, or a backslash. Browsers and
+ * Cloud Run's front end normalize these away, so a request that still has one is not from the app's pages.
+ */
+export function hasDotSegment(requestPath: string): boolean {
+  let decoded = requestPath;
+  try {
+    decoded = decodeURIComponent(requestPath);
+  } catch {
+    return true;
+  }
+  return decoded.includes('\\') || decoded.split('/').some(segment => segment === '.' || segment === '..');
+}
+
+/**
  * Extract the client IP address from the request.
- * Checks x-forwarded-for header first (for proxied requests), then falls back to socket address.
+ * Cloud Run's front end appends the address it received the request from to X-Forwarded-For, so the last
+ * entry is the real client; earlier entries are whatever the client sent and can't be trusted.
+ * Falls back to the socket address when the header is absent (local runs).
  */
 function getClientIp(req: Request): string {
-  return (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || 
-         req.ip || 
-         req.socket.remoteAddress || 
-         'unknown';
+  const forwarded = req.headers['x-forwarded-for'];
+  const header = Array.isArray(forwarded) ? forwarded.join(',') : forwarded;
+  const last = header?.split(',').map(part => part.trim()).filter(Boolean).pop();
+  return last || req.ip || req.socket.remoteAddress || 'unknown';
 }
 
 /**

@@ -1,20 +1,15 @@
-<% const err = typeof error !== 'undefined' ? error : { message: 'Unknown error', stack: '', status: '', name: '', code: '' }; %>
+<% const errStatus = typeof status !== 'undefined' ? status : 500; %>
+<% const errRef = typeof errorId !== 'undefined' ? errorId : ''; %>
 <div class="container mt-5">
   <div class="card border-danger">
     <div class="card-header bg-danger text-white">
       <h3>Error</h3>
     </div>
     <div class="card-body">
-      <h5 class="card-title"><%= err.message %></h5>
-      <pre class="bg-dark border border-secondary p-3 rounded text-light"><%= err.stack %></pre>
-      <% if (err.status) { %>
-        <div class="alert alert-warning">Status: <%= err.status %></div>
-      <% } %>
-      <% if (err.name) { %>
-        <div class="alert alert-info">Type: <%= err.name %></div>
-      <% } %>
-      <% if (err.code) { %>
-        <div class="alert alert-secondary">Code: <%= err.code %></div>
+      <h5 class="card-title"><%= errStatus < 500 ? 'The request could not be processed.' : 'Something went wrong.' %></h5>
+      <p class="mb-1">Status: <%= errStatus %></p>
+      <% if (errRef) { %>
+        <p class="text-muted mb-0">Error reference: <%= errRef %> (search the logs for it to see the details)</p>
       <% } %>
     </div>
   </div>
