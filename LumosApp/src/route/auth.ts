@@ -4,6 +4,7 @@ import { Request, Response, NextFunction, RequestHandler } from 'express';
 import { SecretManager, LogHelper } from 'lumostrade';
 import { ZeroStateManager } from '../utils/ZeroStateManager';
 import { asyncHandler } from './asyncHandler';
+import { rejectUnsafeWrite } from './csrf';
 
 // ============================================================================
 // CONSTANTS AND TYPES
@@ -73,6 +74,9 @@ export async function isAuthenticated(req: Request): Promise<boolean> {
  */
 export function authMiddleware(publicPaths: string[] = ['/login', '/logout']): RequestHandler {
   return asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    // Refuse cross-site writes (CSRF), including to the public login route
+    if (rejectUnsafeWrite(req, res)) return;
+
     // Handle cron auth via query string parameter
     if (req.path.startsWith('/cron')) {
       const secrets = await SecretManager.getSecrets();
