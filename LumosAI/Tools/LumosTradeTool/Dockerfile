@@ -43,4 +43,7 @@ COPY --from=build /app/LumosAI/Tools/LumosTradeTool/dist ./dist
 COPY --from=build /app/LumosTrade /app/LumosTrade
 
 EXPOSE 8080
+# Run as the unprivileged user that the node image provides, not root
+USER node
+
 CMD ["node", "dist/index.js"]
