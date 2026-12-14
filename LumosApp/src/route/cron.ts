@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { AccountImport, Conductor, OptionExpectedMove, BrokerCaller, PlaceOrderHelper, ErrorHelper, LogHelper, DataHealthCheck } from 'lumostrade';
+import { AccountImport, Conductor, OptionExpectedMove, BrokerCaller, PlaceOrderHelper, ErrorHelper, DataHealthCheck } from 'lumostrade';
 
 /** Run the data health check, which logs any issues it finds. Its own failure never fails the caller. */
 async function runDataHealthCheck(): Promise<number | null> {
@@ -60,18 +60,6 @@ router.get('/', async (req: Request, res: Response) => {
         // Trigger execution of pending orders for extended hours trading
         await PlaceOrderHelper.ProcessOrders();
         return res.status(200).json({ success: true, message: 'Place orders processed successfully' });
-
-      case 'testEmail':
-        // Test email logging via LogHelper — subject and body are taken from query string params
-        {
-          const subject = typeof req.query.subject === 'string' ? req.query.subject : String(req.query.subject || '');
-          const body = typeof req.query.body === 'string' ? req.query.body : String(req.query.body || '');
-          if (!body) {
-            return res.status(400).json({ success: false, message: 'Missing "body" query parameter' });
-          }
-          LogHelper.LogForEmail(body, subject);
-          return res.status(200).json({ success: true, message: 'Test email logged' });
-        }
 
       case 'testError':
         // Test error logging via ErrorHelper — message taken from "msg" query string param
