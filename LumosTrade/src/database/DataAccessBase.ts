@@ -53,6 +53,12 @@ export class DataAccessBase {
       connectionLimit: 10,
       queueLimit: 0,
       timezone: 'Z',
+      // The Cloud SQL connector hands mysql2 a TLS stream, but mysql2 only treats a
+      // connection as secure when `ssl` or `socketPath` is set. Without this, a
+      // caching_sha2_password full authentication (needed after every server restart)
+      // fails with PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED. Fetching the key is safe here
+      // because it travels inside the connector's verified TLS tunnel.
+      allowPublicKeyRetrieval: true,
     });
     return this.pool;
   }

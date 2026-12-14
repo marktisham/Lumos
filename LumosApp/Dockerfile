@@ -14,10 +14,12 @@ ARG ROOT_DIR=.
 ARG LUMOSAPP_DIR=${ROOT_DIR}/LumosApp
 ARG LUMOSTRADE_DIR=${ROOT_DIR}/LumosTrade
 
-# Copy package manifests so npm can install production deps (including the
-# local file dependency to ../LumosTrade).
-COPY ${LUMOSAPP_DIR}/package.json ./LumosApp/package.json
-COPY ${LUMOSTRADE_DIR}/package.json ./LumosTrade/package.json
+# Copy package manifests and lockfiles so npm installs exactly the versions we
+# built and tested with (including the local file dependency to ../LumosTrade).
+# Without the lockfiles, npm resolves semver ranges to whatever is newest at build
+# time, which once pulled in a mysql2 release that broke database logins.
+COPY ${LUMOSAPP_DIR}/package.json ${LUMOSAPP_DIR}/package-lock.json ./LumosApp/
+COPY ${LUMOSTRADE_DIR}/package.json ${LUMOSTRADE_DIR}/package-lock.json ./LumosTrade/
 
 # Copy only compiled output
 COPY ${LUMOSAPP_DIR}/dist ./LumosApp/dist
@@ -28,12 +30,12 @@ COPY ${LUMOSTRADE_DIR}/config ./LumosTrade/config
 
 # Install production dependencies for LumosTrade
 WORKDIR /app/LumosTrade
-RUN npm install --omit=dev --no-audit --no-fund
+RUN npm ci --omit=dev --no-audit --no-fund
 
 # Install production dependencies for LumosApp. npm will resolve the local
 # dependency to ../LumosTrade because that folder exists in the image.
 WORKDIR /app/LumosApp
-RUN npm install --omit=dev --no-audit --no-fund
+RUN npm ci --omit=dev --no-audit --no-fund
 
 # Expose the port Cloud Run expects by default
 ENV PORT=8080
