@@ -38,14 +38,14 @@ cd "$ROOT_DIR"
 # Ensure root dependencies are installed
 if [ ! -d node_modules ]; then
   echo "Installing root dependencies..."
-  npm install
+  npm ci
 fi
 
 # Build LumosTrade first (dependency of LumosApp)
 echo "Building LumosTrade..."
 if [ ! -d LumosTrade/node_modules ]; then
   echo "Installing LumosTrade dependencies..."
-  (cd LumosTrade && npm install)
+  (cd LumosTrade && npm ci)
 fi
 npm run build:lumostrade
 
@@ -60,7 +60,7 @@ echo "✅ LumosTrade built successfully"
 echo "Building LumosApp..."
 if [ ! -d LumosApp/node_modules ]; then
   echo "Installing LumosApp dependencies..."
-  (cd LumosApp && npm install)
+  (cd LumosApp && npm ci)
 fi
 npm run build:lumosapp
 
@@ -80,6 +80,15 @@ gcloud builds submit \
   --substitutions="_IMAGE_URL=${IMAGE_URL}" \
   --project "${PROJECT_ID}" \
   .
+
+# Deploy the exact image this run built, by digest, not whatever :latest points to
+IMAGE_DIGEST=$(gcloud artifacts docker images describe "${IMAGE_URL}" --project "${PROJECT_ID}" --format='value(image_summary.digest)')
+if [[ ! "${IMAGE_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+  echo "ERROR: could not resolve the digest of ${IMAGE_URL}" >&2
+  exit 1
+fi
+DEPLOY_IMAGE="${IMAGE_URL%:*}@${IMAGE_DIGEST}"
+echo "📌 Deploying image ${DEPLOY_IMAGE}"
 
 # 3. DEPLOY
 echo "🚢 Deploying to Cloud Run ($SERVICE_NAME) in region $REGION..."
@@ -137,7 +146,7 @@ fi
 
 # Deploy with allow-unauthenticated since this is a public web UI
 gcloud run deploy "$SERVICE_NAME" \
-    --image="$IMAGE_URL" \
+    --image="$DEPLOY_IMAGE" \
     --region="$REGION" \
     --service-account="$LUMOS_APP_SERVICE_ACCOUNT" \
     --env-vars-file="${ENV_FILE}" \

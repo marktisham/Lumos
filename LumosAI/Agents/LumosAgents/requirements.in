@@ -1,0 +1,12 @@
+# Direct dependencies of LumosAgents. requirements.txt is the full lock (every
+# package pinned, with hashes) that the Dockerfile installs with --require-hashes.
+#
+# To update the lock after changing this file (or to take newer versions):
+#   cd LumosAI/Agents/LumosAgents
+#   uv pip compile requirements.in --python-version 3.13 \
+#     --python-platform x86_64-unknown-linux-gnu --generate-hashes \
+#     --output-file requirements.txt
+# Add --upgrade-package <name> (or --upgrade) to move versions forward.
+google-adk
+certifi
+toolbox-core
