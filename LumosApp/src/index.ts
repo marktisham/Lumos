@@ -23,7 +23,11 @@ import { authMiddleware, registerAuthRoutes } from './route/auth';
 import { dynamicControllerLoader } from './route/controller';
 import { errorHandler } from './route/error';
 import cronRouter from './route/cron';
-import { ErrorHelper } from 'lumostrade';
+import { ErrorHelper, installConsoleRedaction } from 'lumostrade';
+
+// Mask credentials in everything written to the console (and so to Cloud Logging), including raw
+// errors from broker API calls, whose request headers carry access tokens and app secrets.
+installConsoleRedaction();
 
 // Safety net: log a stray promise rejection instead of letting Node exit. Request
 // handlers send their errors to errorHandler, so anything that lands here is a bug

@@ -1,5 +1,6 @@
 
 
+import { describeError } from '../../utils/LogRedaction';
 import { OAuth1Client } from '../../utils/OAuth1Client';
 import { loadModuleConfig } from '../../utils/moduleConfig';
 import { BrokerCaller, TimeRemaining } from '../BrokerCaller';
@@ -62,7 +63,7 @@ export class ETCaller extends BrokerCaller {
 
       return { authUrl, requestToken, requestTokenSecret };
     } catch (error: any) {
-      console.error('Error initiating E*TRADE OAuth1 flow:', error);
+      console.error('Error initiating E*TRADE OAuth1 flow:', describeError(error));
       throw error;
     }
   }
@@ -138,7 +139,7 @@ export class ETCaller extends BrokerCaller {
       const { ETClient } = await import('./ETClient');
       ETClient.ResetOAuthClient();
     } catch (error: any) {
-      console.error('Error completing E*TRADE OAuth1 flow:', error);
+      console.error('Error completing E*TRADE OAuth1 flow:', describeError(error));
       throw error;
     }
   }
@@ -158,7 +159,7 @@ export class ETCaller extends BrokerCaller {
 
       return ETCaller.calculateTimeRemaining(accessTokenRecord.tokenExpirationDate);
     } catch (error) {
-      console.error('Error checking E*TRADE authorization status:', error);
+      console.error('Error checking E*TRADE authorization status:', describeError(error));
       return null;
     }
   }
@@ -193,7 +194,7 @@ export class ETCaller extends BrokerCaller {
 
       return null;
     } catch (error) {
-      console.error('Error getting E*TRADE token expiration:', error);
+      console.error('Error getting E*TRADE token expiration:', describeError(error));
       return null;
     }
   }
@@ -215,11 +216,11 @@ export class ETCaller extends BrokerCaller {
         } else {
           attempt++;
           if (attempt < retryCount) {
-            console.warn(`ETCaller.Get: Error on attempt ${attempt} of ${retryCount} for URL ${url}. Retrying in 5 seconds...`, error);
+            console.warn(`ETCaller.Get: Error on attempt ${attempt} of ${retryCount} for URL ${url}. Retrying in 5 seconds... ${describeError(error)}`);
             await new Promise(res => setTimeout(res, 5000));
             continue;
           }
-          console.error(`ETCaller.Get: Failed after ${retryCount} attempts for URL ${url}.`, error);
+          console.error(`ETCaller.Get: Failed after ${retryCount} attempts for URL ${url}. ${describeError(error)}`);
           throw error;
         }
       }

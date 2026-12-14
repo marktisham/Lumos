@@ -1,6 +1,8 @@
 // ErrorHelper.ts
 // Utility for formatting errors in a Google Cloud log-friendly way
 
+import { describeError, redactSecrets } from './LogRedaction';
+
 export class ErrorHelper {
   /**
    * Formats an error for Google Cloud log explorer parsing
@@ -9,24 +11,14 @@ export class ErrorHelper {
    * @returns A string formatted for Google Cloud logs
    */
   static formatForCloud(err: unknown, context?: string): string {
-    let message = '';
-    if (err instanceof Error) {
-      message = err.stack || err.message;
-    } else if (typeof err === 'string') {
-      message = err;
-    } else {
-      try {
-        message = JSON.stringify(err);
-      } catch {
-        message = String(err);
-      }
-    }
+    // describeError leaves out an Axios error's request headers and masks any credential in the text
+    const message = describeError(err);
     const logObj: Record<string, any> = {
       severity: 'ERROR',
       message,
       filter: 'Lumos',
     };
-    if (context) logObj.context = context;
+    if (context) logObj.context = redactSecrets(context);
     return JSON.stringify(logObj);
   }
 

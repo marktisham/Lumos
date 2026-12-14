@@ -1,3 +1,4 @@
+import { describeError } from '../../utils/LogRedaction';
 import { OAuth2Client, OAuth2Config } from '../../utils/OAuth2Client';
 import { loadModuleConfig } from '../../utils/moduleConfig';
 import { LumosDatastore } from '../../utils/LumosDatastore';
@@ -112,7 +113,7 @@ export class SCHCaller extends BrokerCaller {
 
       return SCHCaller.calculateTimeRemaining(accessTokenRecord.tokenExpirationDate);
     } catch (error) {
-      console.error('Error checking Schwab authorization status:', error);
+      console.error('Error checking Schwab authorization status:', describeError(error));
       return null;
     }
   }
@@ -132,7 +133,7 @@ export class SCHCaller extends BrokerCaller {
 
       return new Date(accessTokenRecord.tokenExpirationDate);
     } catch (error) {
-      console.error('Error getting Schwab token expiration:', error);
+      console.error('Error getting Schwab token expiration:', describeError(error));
       return null;
     }
   }
@@ -173,7 +174,7 @@ export class SCHCaller extends BrokerCaller {
         tokenExpirationDate: existingRecord?.tokenExpirationDate
       });
     } catch (err) {
-      console.error('SCHCaller.UpdateStoredTokens: failed to persist tokens', err);
+      console.error('SCHCaller.UpdateStoredTokens: failed to persist tokens', describeError(err));
       throw err;
     }
   }
@@ -203,11 +204,11 @@ export class SCHCaller extends BrokerCaller {
         } else {
           attempt++;
           if (attempt < retryCount) {
-            console.warn(`SCHCaller.Get: Error on attempt ${attempt} of ${retryCount} for URL ${url}. Retrying in 5 seconds...`, error);
+            console.warn(`SCHCaller.Get: Error on attempt ${attempt} of ${retryCount} for URL ${url}. Retrying in 5 seconds... ${describeError(error)}`);
             await new Promise(res => setTimeout(res, 5000));
             continue;
           }
-          console.error(`SCHCaller.Get: Failed after ${retryCount} attempts for URL ${url}.`, error);
+          console.error(`SCHCaller.Get: Failed after ${retryCount} attempts for URL ${url}. ${describeError(error)}`);
           throw error;
         }
       }
