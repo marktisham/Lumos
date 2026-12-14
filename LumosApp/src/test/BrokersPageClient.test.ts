@@ -77,68 +77,93 @@ describe('Refresh', () => {
   });
 });
 
-describe('Test connection', () => {
-  test('each broker has its own Test connection button', () => {
+describe('Test connections', () => {
+  const noKeys = { isAuthorized: false, authUrl: '#', timeRemaining: null, tokenExpired: true, secretsValid: false };
+  const click = (document: Document) => (document.getElementById('testConnectionsButton') as HTMLButtonElement).click();
+  const row = (document: Document, broker: string) => document.querySelector(`#connectionTestResults [data-test-result="${broker}"]`)!;
+
+  test('one button in the page header tests every broker; the cards have none of their own', () => {
     const { document } = loadPage('https://lumos.example/brokers');
-    const brokers = [...document.querySelectorAll('[data-test-broker]')].map(b => b.getAttribute('data-test-broker'));
-    expect(brokers).toEqual(['etrade', 'schwab']);
+    const buttons = document.querySelectorAll('#testConnectionsButton');
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].getAttribute('data-test-brokers')).toBe('etrade,schwab');
+    expect(buttons[0].closest('.card-body')!.firstElementChild!.contains(buttons[0])).toBe(true);
+    expect(document.querySelectorAll('[data-test-broker]')).toHaveLength(0);
+    expect(document.getElementById('connectionTestResults')!.classList.contains('d-none')).toBe(true);
   });
 
-  test('the button is hidden when the broker has no API keys', () => {
-    const { document } = loadPage('https://lumos.example/brokers', [], {
-      etrade: { isAuthorized: false, authUrl: '#', timeRemaining: null, tokenExpired: true, secretsValid: false },
-    });
-    expect(document.querySelector('[data-test-broker="etrade"]')).toBeNull();
-    expect(document.querySelector('[data-test-broker="schwab"]')).not.toBeNull();
+  test('a broker without API keys is left out, and with none the button is hidden', () => {
+    const one = loadPage('https://lumos.example/brokers', [], { etrade: noKeys });
+    expect(one.document.getElementById('testConnectionsButton')!.getAttribute('data-test-brokers')).toBe('schwab');
+    const none = loadPage('https://lumos.example/brokers', [], { etrade: noKeys, schwab: noKeys });
+    expect(none.document.getElementById('testConnectionsButton')).toBeNull();
   });
 
-  test('a working connection shows the account count', async () => {
+  test('one click tests both brokers and shows a row for each', async () => {
     const { document, calls } = loadPage('https://lumos.example/brokers', [
+      { body: { success: true, connected: true, accountCount: 1, elapsedMs: 300, checkedAt: '2026-12-14T18:00:00Z' } },
       { body: { success: true, connected: true, accountCount: 3, elapsedMs: 412, checkedAt: '2026-12-14T18:00:00Z' } },
     ]);
-    (document.querySelector('[data-test-broker="schwab"]') as HTMLButtonElement).click();
-    await flush();
-    expect(calls).toEqual([{ url: '/request/brokers', body: { action: 'test-connection', broker: 'schwab' } }]);
-    const result = document.querySelector('[data-test-result="schwab"]')!;
-    expect(result.querySelector('.alert-success')).not.toBeNull();
-    expect(result.textContent).toContain('Schwab connection works.');
-    expect(result.textContent).toContain('Schwab returned 3 accounts in 412 ms.');
-    expect(result.textContent).toMatch(/Checked 1:00:00 PM ET/);
-    // The other broker's result area is untouched
-    expect(document.querySelector('[data-test-result="etrade"]')!.textContent).toBe('');
-  });
-
-  test('a failed connection shows the broker error as text, never as HTML', async () => {
-    const { document } = loadPage('https://lumos.example/brokers', [
-      { body: { success: true, connected: false, error: '<img src=x onerror="alert(1)"> token rejected' } },
-    ]);
-    (document.querySelector('[data-test-broker="etrade"]') as HTMLButtonElement).click();
-    await flush();
-    const result = document.querySelector('[data-test-result="etrade"]')!;
-    expect(result.querySelector('.alert-danger')).not.toBeNull();
-    expect(result.textContent).toContain('E*TRADE connection failed.');
-    expect(result.textContent).toContain('<img src=x onerror="alert(1)"> token rejected');
-    expect(result.querySelector('img')).toBeNull();
-  });
-
-  test('a network failure is reported, and the button is usable again', async () => {
-    const { document } = loadPage('https://lumos.example/brokers', [new Error('offline')]);
-    const button = document.querySelector('[data-test-broker="schwab"]') as HTMLButtonElement;
+    const button = document.getElementById('testConnectionsButton') as HTMLButtonElement;
     const label = button.innerHTML;
-    button.click();
+    click(document);
+
+    // While waiting: the button is busy and each broker shows a placeholder
     expect(button.disabled).toBe(true);
     expect(button.textContent).toContain('Testing...');
+    expect(document.getElementById('connectionTestResults')!.classList.contains('d-none')).toBe(false);
+    expect(row(document, 'etrade').textContent).toContain('Testing E*TRADE...');
+    expect(row(document, 'schwab').textContent).toContain('Testing Schwab...');
+
     await flush();
-    expect(document.querySelector('[data-test-result="schwab"]')!.textContent).toContain('Could not reach Lumos: offline');
+    expect(calls).toEqual([
+      { url: '/request/brokers', body: { action: 'test-connection', broker: 'etrade' } },
+      { url: '/request/brokers', body: { action: 'test-connection', broker: 'schwab' } },
+    ]);
+    expect(row(document, 'etrade').textContent).toContain('E*TRADE returned 1 account in 300 ms.');
+    expect(row(document, 'schwab').querySelector('.alert-success')).not.toBeNull();
+    expect(row(document, 'schwab').textContent).toContain('Schwab connection works.');
+    expect(row(document, 'schwab').textContent).toContain('Schwab returned 3 accounts in 412 ms.');
+    expect(row(document, 'schwab').textContent).toMatch(/Checked 1:00:00 PM ET/);
     expect(button.disabled).toBe(false);
     expect(button.innerHTML).toBe(label);
   });
 
-  test('a server error status is reported', async () => {
-    const { document } = loadPage('https://lumos.example/brokers', [{ ok: false, status: 500, body: { success: false } }]);
-    (document.querySelector('[data-test-broker="schwab"]') as HTMLButtonElement).click();
+  test('one broker failing does not hide the other, and its error is shown as text, never as HTML', async () => {
+    const { document } = loadPage('https://lumos.example/brokers', [
+      { body: { success: true, connected: false, error: '<img src=x onerror="alert(1)"> token rejected' } },
+      { body: { success: true, connected: true, accountCount: 2, elapsedMs: 100 } },
+    ]);
+    click(document);
     await flush();
-    expect(document.querySelector('[data-test-result="schwab"]')!.textContent).toContain('HTTP 500');
+    const etrade = row(document, 'etrade');
+    expect(etrade.querySelector('.alert-danger')).not.toBeNull();
+    expect(etrade.textContent).toContain('E*TRADE connection failed.');
+    expect(etrade.textContent).toContain('<img src=x onerror="alert(1)"> token rejected');
+    expect(etrade.querySelector('img')).toBeNull();
+    expect(row(document, 'schwab').textContent).toContain('Schwab connection works.');
+  });
+
+  test('network and server errors are reported per broker', async () => {
+    const { document } = loadPage('https://lumos.example/brokers', [
+      new Error('offline'),
+      { ok: false, status: 500, body: { success: false } },
+    ]);
+    click(document);
+    await flush();
+    expect(row(document, 'etrade').textContent).toContain('Could not reach Lumos: offline');
+    expect(row(document, 'schwab').textContent).toContain('HTTP 500');
+    expect((document.getElementById('testConnectionsButton') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test('testing again replaces the previous results', async () => {
+    const ok = { body: { success: true, connected: true, accountCount: 1, elapsedMs: 1 } };
+    const { document } = loadPage('https://lumos.example/brokers', [ok, ok, ok, ok], { etrade: noKeys });
+    click(document);
+    await flush();
+    click(document);
+    await flush();
+    expect(document.querySelectorAll('#connectionTestResults [data-test-result]')).toHaveLength(1);
   });
 });
 

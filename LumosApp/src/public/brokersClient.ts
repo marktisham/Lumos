@@ -248,7 +248,7 @@ function renderConnectionResult(target: HTMLElement, broker: string, result: Con
   const label = BROKER_LABELS[broker] || broker;
   const ok = result.success && result.connected === true;
   const box = document.createElement('div');
-  box.className = `alert ${ok ? 'alert-success' : 'alert-danger'} d-flex align-items-start mb-0`;
+  box.className = `alert ${ok ? 'alert-success' : 'alert-danger'} d-flex align-items-start mb-2`;
 
   const icon = document.createElement('i');
   icon.className = `fa-solid ${ok ? 'fa-circle-check' : 'fa-circle-xmark'} me-2 mt-1`;
@@ -280,36 +280,60 @@ function renderConnectionResult(target: HTMLElement, broker: string, result: Con
   target.replaceChildren(box);
 }
 
-function initConnectionTests(): void {
-  document.querySelectorAll<HTMLButtonElement>('[data-test-broker]').forEach(button => {
-    const broker = button.dataset.testBroker || '';
-    const target = document.querySelector<HTMLElement>(`[data-test-result="${broker}"]`);
-    if (!target) return;
-    const original = button.innerHTML;
-
-    button.addEventListener('click', async () => {
-      button.disabled = true;
-      button.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Testing...';
-      target.replaceChildren();
-      try {
-        const response = await fetch('/request/brokers', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'test-connection', broker }),
-        });
-        const result: ConnectionTestResult = await response.json().catch(() => ({ success: false, error: `HTTP ${response.status}` }));
-        if (!response.ok && !result.error) result.error = `HTTP ${response.status}`;
-        renderConnectionResult(target, broker, result);
-      } catch (error) {
-        renderConnectionResult(target, broker, {
-          success: false,
-          error: `Could not reach Lumos: ${error instanceof Error ? error.message : String(error)}`,
-        });
-      } finally {
-        button.disabled = false;
-        button.innerHTML = original;
-      }
+async function testConnection(broker: string): Promise<ConnectionTestResult> {
+  try {
+    const response = await fetch('/request/brokers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'test-connection', broker }),
     });
+    const result: ConnectionTestResult = await response.json().catch(() => ({ success: false, error: `HTTP ${response.status}` }));
+    if (!response.ok && !result.error) result.error = `HTTP ${response.status}`;
+    return result;
+  } catch (error) {
+    return { success: false, error: `Could not reach Lumos: ${error instanceof Error ? error.message : String(error)}` };
+  }
+}
+
+function renderPendingRow(target: HTMLElement, broker: string): void {
+  const box = document.createElement('div');
+  box.className = 'alert alert-light border d-flex align-items-center mb-2';
+  const spinner = document.createElement('span');
+  spinner.className = 'spinner-border spinner-border-sm me-2';
+  box.appendChild(spinner);
+  box.appendChild(document.createTextNode(`Testing ${BROKER_LABELS[broker] || broker}...`));
+  target.replaceChildren(box);
+}
+
+// One button tests every broker that has API keys, all at once. Each broker
+// gets its own row in the results panel, filled in as its answer comes back.
+function initConnectionTests(): void {
+  const button = document.getElementById('testConnectionsButton') as HTMLButtonElement | null;
+  const panel = document.getElementById('connectionTestResults') as HTMLElement | null;
+  if (!button || !panel) return;
+  const brokers = (button.dataset.testBrokers || '').split(',').filter(Boolean);
+  const original = button.innerHTML;
+
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    button.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Testing...';
+    panel.classList.remove('d-none');
+    const rows = brokers.map(broker => {
+      const row = document.createElement('div');
+      row.dataset.testResult = broker;
+      renderPendingRow(row, broker);
+      return row;
+    });
+    panel.replaceChildren(...rows);
+
+    try {
+      await Promise.all(brokers.map(async (broker, i) => {
+        renderConnectionResult(rows[i], broker, await testConnection(broker));
+      }));
+    } finally {
+      button.disabled = false;
+      button.innerHTML = original;
+    }
   });
 }
 

@@ -5,11 +5,18 @@
         <h2 class="h4 mb-0"><%= title %></h2>
         <div class="d-flex align-items-center gap-2">
           <span class="text-muted small">Status as of <%= new Date().toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', second: '2-digit' }) %> ET</span>
+          <% const testableBrokers = [['etrade', etrade], ['schwab', schwab]].filter(([, b]) => b && b.secretsValid).map(([key]) => key); %>
+          <% if (testableBrokers.length > 0) { %>
+            <button type="button" id="testConnectionsButton" class="btn btn-outline-primary btn-sm" data-test-brokers="<%= testableBrokers.join(',') %>" title="Check that Lumos can reach each broker">
+              <i class="fa-solid fa-plug-circle-check me-1"></i>Test connections
+            </button>
+          <% } %>
           <a href="/brokers" id="brokersRefreshButton" class="btn btn-outline-secondary btn-sm" title="Reload the latest broker status">
             <i class="fa-solid fa-rotate-right me-1"></i>Refresh
           </a>
         </div>
       </div>
+      <div id="connectionTestResults" class="mb-4 d-none" aria-live="polite"></div>
 
       <!-- Zero State Message -->
       <% if (typeof inZeroState !== 'undefined' && inZeroState) { %>
@@ -80,10 +87,6 @@
             <%= etrade.isAuthorized ? 'Re-authorize E*TRADE API' : 'Authorize E*TRADE API' %>
           </button>
 
-          <button type="button" class="btn btn-outline-primary mt-2 ms-2" data-test-broker="etrade">
-            <i class="fa-solid fa-plug-circle-check me-2"></i>Test connection
-          </button>
-          <div class="mt-3" data-test-result="etrade" aria-live="polite"></div>
           
           <!-- Verification Code Form (initially hidden) -->
           <div id="etradeVerificationForm" class="mt-3" style="display: none;">
@@ -157,10 +160,6 @@
             <%= schwab.isAuthorized ? 'Re-authorize Schwab API' : 'Authorize Schwab API' %>
           </a>
 
-          <button type="button" class="btn btn-outline-primary mt-2 ms-2" data-test-broker="schwab">
-            <i class="fa-solid fa-plug-circle-check me-2"></i>Test connection
-          </button>
-          <div class="mt-3" data-test-result="schwab" aria-live="polite"></div>
           <% if (!schwab.isAuthorized || schwab.tokenExpired) { %>
             <div class="alert alert-danger mt-3">
               <i class="fa-solid fa-exclamation-triangle me-2"></i>
