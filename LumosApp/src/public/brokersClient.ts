@@ -185,7 +185,7 @@ function initFullResync(): void {
             <i class="fa-solid fa-check-circle me-3 fs-4"></i>
             <div>
               <strong>Success!</strong>
-              <p class="mb-0 small">${result.message}</p>
+              <p class="mb-0 small">${escapeHtml(result.message)}</p>
             </div>
           </div>
         `;
@@ -206,8 +206,8 @@ function initFullResync(): void {
             <i class="fa-solid fa-exclamation-triangle me-3 fs-4"></i>
             <div>
               <strong>Error</strong>
-              <p class="mb-0 small">${result.message}</p>
-              ${result.error ? `<pre class="mb-0 mt-2 small">${result.error}</pre>` : ''}
+              <p class="mb-0 small">${escapeHtml(result.message)}</p>
+              ${result.error ? `<pre class="mb-0 mt-2 small">${escapeHtml(result.error)}</pre>` : ''}
             </div>
           </div>
         `;
@@ -219,7 +219,7 @@ function initFullResync(): void {
           <i class="fa-solid fa-exclamation-triangle me-3 fs-4"></i>
           <div>
             <strong>Error</strong>
-            <p class="mb-0 small">Failed to complete full resync: ${error instanceof Error ? error.message : String(error)}</p>
+            <p class="mb-0 small">Failed to complete full resync: ${escapeHtml(error instanceof Error ? error.message : String(error))}</p>
           </div>
         </div>
       `;
@@ -231,8 +231,126 @@ function initFullResync(): void {
   });
 }
 
+const BROKER_LABELS: Record<string, string> = { etrade: 'E*TRADE', schwab: 'Schwab' };
+
+interface ConnectionTestResult {
+  success: boolean;
+  connected?: boolean;
+  accountCount?: number;
+  elapsedMs?: number;
+  checkedAt?: string;
+  error?: string;
+}
+
+// Render a connection test result with DOM nodes (textContent only, so broker
+// error text is never interpreted as HTML)
+function renderConnectionResult(target: HTMLElement, broker: string, result: ConnectionTestResult): void {
+  const label = BROKER_LABELS[broker] || broker;
+  const ok = result.success && result.connected === true;
+  const box = document.createElement('div');
+  box.className = `alert ${ok ? 'alert-success' : 'alert-danger'} d-flex align-items-start mb-0`;
+
+  const icon = document.createElement('i');
+  icon.className = `fa-solid ${ok ? 'fa-circle-check' : 'fa-circle-xmark'} me-2 mt-1`;
+  box.appendChild(icon);
+
+  const body = document.createElement('div');
+  const title = document.createElement('strong');
+  title.textContent = ok ? `${label} connection works.` : `${label} connection failed.`;
+  body.appendChild(title);
+
+  const detail = document.createElement('div');
+  detail.className = 'small';
+  if (ok) {
+    const count = result.accountCount ?? 0;
+    detail.textContent = `${label} returned ${count} account${count === 1 ? '' : 's'} in ${result.elapsedMs ?? '?'} ms.`;
+  } else {
+    detail.textContent = result.error || 'No details were returned.';
+  }
+  body.appendChild(detail);
+
+  if (result.checkedAt) {
+    const when = document.createElement('div');
+    when.className = 'small text-muted';
+    when.textContent = `Checked ${new Date(result.checkedAt).toLocaleTimeString('en-US', { timeZone: 'America/New_York' })} ET`;
+    body.appendChild(when);
+  }
+
+  box.appendChild(body);
+  target.replaceChildren(box);
+}
+
+async function testConnection(broker: string): Promise<ConnectionTestResult> {
+  try {
+    const response = await fetch('/request/brokers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'test-connection', broker }),
+    });
+    const result: ConnectionTestResult = await response.json().catch(() => ({ success: false, error: `HTTP ${response.status}` }));
+    if (!response.ok && !result.error) result.error = `HTTP ${response.status}`;
+    return result;
+  } catch (error) {
+    return { success: false, error: `Could not reach Lumos: ${error instanceof Error ? error.message : String(error)}` };
+  }
+}
+
+function renderPendingRow(target: HTMLElement, broker: string): void {
+  const box = document.createElement('div');
+  box.className = 'alert alert-light border d-flex align-items-center mb-0';
+  const spinner = document.createElement('span');
+  spinner.className = 'spinner-border spinner-border-sm me-2';
+  box.appendChild(spinner);
+  box.appendChild(document.createTextNode(`Testing ${BROKER_LABELS[broker] || broker}...`));
+  target.replaceChildren(box);
+}
+
+// One button tests every broker that has API keys, all at once. Each result
+// appears in that broker's own section, filled in as its answer comes back.
+function initConnectionTests(): void {
+  const button = document.getElementById('testConnectionsButton') as HTMLButtonElement | null;
+  if (!button) return;
+  const brokers = (button.dataset.testBrokers || '')
+    .split(',')
+    .filter(broker => document.querySelector(`[data-test-result="${broker}"]`));
+  const original = button.innerHTML;
+
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    button.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Testing...';
+    const rows = brokers.map(broker => {
+      const row = document.querySelector<HTMLElement>(`[data-test-result="${broker}"]`)!;
+      row.classList.remove('d-none');
+      renderPendingRow(row, broker);
+      return row;
+    });
+
+    try {
+      await Promise.all(brokers.map(async (broker, i) => {
+        renderConnectionResult(rows[i], broker, await testConnection(broker));
+      }));
+    } finally {
+      button.disabled = false;
+      button.innerHTML = original;
+    }
+  });
+}
+
+// After the Schwab sign-in returns to /brokers?code=...&state=..., the server has
+// already used the code. Drop those parameters from the address bar so a browser
+// reload does not send a spent code again (which would show a false error).
+function clearOAuthCallbackParams(): void {
+  const url = new URL(window.location.href);
+  const callbackParams = ['code', 'state', 'error', 'error_description', 'session'];
+  if (!callbackParams.some(p => url.searchParams.has(p))) return;
+  callbackParams.forEach(p => url.searchParams.delete(p));
+  window.history.replaceState(null, '', url.pathname + (url.search ? url.search : '') + url.hash);
+}
+
 // Initialize when DOM is ready
 document.addEventListener('DOMContentLoaded', () => {
+  clearOAuthCallbackParams();
   initETradeAuth();
   initFullResync();
+  initConnectionTests();
 });
