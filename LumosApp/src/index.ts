@@ -23,6 +23,15 @@ import { authMiddleware, registerAuthRoutes } from './route/auth';
 import { dynamicControllerLoader } from './route/controller';
 import { errorHandler } from './route/error';
 import cronRouter from './route/cron';
+import { ErrorHelper } from 'lumostrade';
+
+// Safety net: log a stray promise rejection instead of letting Node exit. Request
+// handlers send their errors to errorHandler, so anything that lands here is a bug
+// to fix, but it should not take down every request this instance is serving.
+// The log is an error, so it still triggers the error alert.
+process.on('unhandledRejection', (reason) => {
+  ErrorHelper.LogErrorForGCP(reason, 'Unhandled promise rejection');
+});
 
 const app = express();
 const port = process.env.PORT || 8080;

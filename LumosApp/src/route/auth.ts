@@ -1,8 +1,9 @@
 import path from 'path';
 import crypto from 'crypto';
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction, RequestHandler } from 'express';
 import { SecretManager, LogHelper } from 'lumostrade';
 import { ZeroStateManager } from '../utils/ZeroStateManager';
+import { asyncHandler } from './asyncHandler';
 
 // ============================================================================
 // CONSTANTS AND TYPES
@@ -27,7 +28,7 @@ let cachedAuthHash: string | null = null;
  */
 export function registerAuthRoutes(app: import('express').Express) {
   // Login GET: show login form
-  app.get('/login', async (req, res) => {
+  app.get('/login', asyncHandler(async (req, res) => {
     const controller = await import(path.join(__dirname, '../controllers/login.js'));
     if (typeof controller.default === 'function') {
       return controller.default(req, res, (viewName: string, data: any = {}) => {
@@ -35,10 +36,10 @@ export function registerAuthRoutes(app: import('express').Express) {
       });
     }
     res.status(500).send('Login controller missing');
-  });
+  }));
 
   // Login POST: check password, set cookie
-  app.post('/login', handleLoginPost);
+  app.post('/login', asyncHandler(handleLoginPost));
 
   // Logout: clear cookie and redirect to login
   app.get('/logout', (req, res) => {
@@ -70,8 +71,8 @@ export async function isAuthenticated(req: Request): Promise<boolean> {
  * Express middleware to enforce authentication on protected routes.
  * Handles cron auth, public paths, static assets, and redirects unauthenticated users to login.
  */
-export function authMiddleware(publicPaths: string[] = ['/login', '/logout']) {
-  return async (req: Request, res: Response, next: NextFunction) => {
+export function authMiddleware(publicPaths: string[] = ['/login', '/logout']): RequestHandler {
+  return asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     // Handle cron auth via query string parameter
     if (req.path.startsWith('/cron')) {
       const secrets = await SecretManager.getSecrets();
@@ -102,7 +103,7 @@ export function authMiddleware(publicPaths: string[] = ['/login', '/logout']) {
     }
     // Not authenticated: redirect to login
     return res.redirect(`/login?next=${encodeURIComponent(req.originalUrl)}`);
-  };
+  });
 }
 
 // ============================================================================

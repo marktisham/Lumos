@@ -1,4 +1,5 @@
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction, RequestHandler } from 'express';
+import { asyncHandler } from './asyncHandler';
 import path from 'path';
 import fs from 'fs';
 
@@ -38,8 +39,8 @@ export function dynamicControllerLoader({
   viewsDir: string;
   appViews: string;
   requestDir?: string;
-}) {
-  return async (req: Request, res: Response, next: NextFunction) => {
+}): RequestHandler {
+  return asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     let route = extractRoute(req);
 
     // All routes that arrive here are assumed already authenticated
@@ -61,7 +62,7 @@ export function dynamicControllerLoader({
 
     // If no view is found, call the next middleware
     next();
-  };
+  });
 }
 
 function extractRoute(req: Request): string {
