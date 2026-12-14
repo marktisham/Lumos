@@ -17,6 +17,9 @@ import { rejectUnsafeWrite } from './csrf';
 
 export const AUTH_COOKIE = 'lumos_auth';
 
+/** Request header that carries the cron token (Cloud Scheduler sends it; it is never put in the URL). */
+export const CRON_TOKEN_HEADER = 'X-Lumos-Cron-Token';
+
 // ============================================================================
 // EXPORTED AUTHENTICATION FUNCTIONS
 // ============================================================================
@@ -73,11 +76,14 @@ export function authMiddleware(publicPaths: string[] = ['/login', '/logout']): R
     // Refuse cross-site writes (CSRF), including to the public login route
     if (rejectUnsafeWrite(req, res)) return;
 
-    // Handle cron auth via query string parameter
+    // Cron jobs authenticate with a token in the X-Lumos-Cron-Token header. A token in the URL is
+    // refused, even a correct one: URLs are written to request logs, headers are not.
     if (req.path.startsWith('/cron')) {
+      if (req.query.auth !== undefined) {
+        return res.status(400).json({ success: false, message: `Send the cron token in the ${CRON_TOKEN_HEADER} header, not in the URL` });
+      }
       const secrets = await SecretManager.getSecrets();
-      const authToken = req.query.auth;
-      if (!authToken || authToken !== secrets.LumosApp.auth.cronToken) {
+      if (!passwordMatches(req.get(CRON_TOKEN_HEADER), secrets.LumosApp.auth.cronToken)) {
         return res.status(401).json({ success: false, message: 'Unauthorized' });
       }
       return next();

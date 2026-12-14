@@ -109,6 +109,11 @@ generate_password() {
 	openssl rand -base64 16 | tr -d "=+/" | cut -c1-16
 }
 
+# Token for Cloud Scheduler to call /cron (64 hex characters)
+generate_token() {
+	openssl rand -hex 32
+}
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 LUMOSAI_DIR="$REPO_ROOT/LumosAI"
@@ -1049,7 +1054,7 @@ if bash "$DOWNLOAD_SCRIPT"; then
 		# Check if cron token is a placeholder and needs to be generated
 		if [[ "$CURRENT_CRON_TOKEN" == YOUR_* ]] || [ -z "$CURRENT_CRON_TOKEN" ]; then
 			echo "Generating random token for cron authentication..."
-			GENERATED_CRON_TOKEN=$(generate_password)
+			GENERATED_CRON_TOKEN=$(generate_token)
 			NEEDS_UPDATE=true
 			CRON_TOKEN_UPDATED=true
 		else
@@ -1360,7 +1365,8 @@ fi
 	echo "Lumos supports scheduled jobs via Cloud Scheduler to automate daily tasks."
 	echo
 	echo "Cron endpoint:"
-	echo "  ${LUMOS_APP_URL_FOR_CRON%/}/cron?auth=<cronToken>&op=<operation>"
+	echo "  ${LUMOS_APP_URL_FOR_CRON%/}/cron?op=<operation>"
+	echo "  with the cron token in the X-Lumos-Cron-Token request header (never in the URL)"
 	echo
 	echo "Available op values:"
 	echo "  • refresh        - import latest orders, balances, and transactions"
@@ -1374,6 +1380,7 @@ fi
 	echo
 	echo "The cron token is stored in your secrets file and can be changed any time:"
 	echo "  config/${LUMOS_ENVIRONMENT}.secrets.json → LumosApp.auth.cronToken"
+	echo "After changing it, upload the secrets, redeploy lumos-app, then run: ./lumos cron update-jobs"
 	echo
 	echo "This step will only install the 'refresh' scheduled task."
 	echo "All other tasks are optional and can be configured manually later."
@@ -1405,7 +1412,7 @@ fi
 				JOB_DESCRIPTION="Imports account balances and orders each day."
 				JOB_SCHEDULE="0 7,16 * * 1-5"
 				JOB_TIMEZONE="America/New_York"
-				JOB_URI="${LUMOS_APP_URL_FOR_CRON%/}/cron?auth=${CRON_TOKEN}&op=refresh"
+				JOB_URI="${LUMOS_APP_URL_FOR_CRON%/}/cron?op=refresh"
 
 				echo
 				echo "Configuring Cloud Scheduler job: $JOB_NAME"
@@ -1424,6 +1431,7 @@ fi
 						--http-method=GET \
 						--description="$JOB_DESCRIPTION"; then
 						echo_success "✓ Cloud Scheduler job updated"
+						scheduler_job_ready=1
 					else
 						echo_err "ERROR: Failed to update Cloud Scheduler job."
 					fi
@@ -1438,8 +1446,19 @@ fi
 						--http-method=GET \
 						--description="$JOB_DESCRIPTION"; then
 						echo_success "✓ Cloud Scheduler job created"
+						scheduler_job_ready=1
 					else
 						echo_err "ERROR: Failed to create Cloud Scheduler job."
+					fi
+				fi
+
+				# The token goes in a request header, set without putting it in any command's arguments
+				if [ -n "${scheduler_job_ready:-}" ]; then
+					if PROJECT_ID="$PROJECT_ID" REGION="$REGION" SECRETS_FILE="$SECRETS_FILE" \
+						bash "$SCRIPT_DIR/_update_cron_jobs.sh" --only "$JOB_NAME" --yes; then
+						echo_success "✓ Cron token set on the job"
+					else
+						echo_err "ERROR: Could not set the cron token on the job. Run: ./lumos cron update-jobs"
 					fi
 				fi
 			fi

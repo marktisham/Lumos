@@ -49,6 +49,7 @@ show_help() {
   printf "%-10s | %-42s | %s\n" "" "" "  show - Display all environment variables"
   printf "%-10s | %-42s | %s\n" "" "" "  update - Regenerate expanded env file"
   printf "%-10s | %-42s | %s\n" "" "" "  delete - Delete an environment"
+  printf "%-10s | %-42s | %s\n" "cron" "update-jobs" "Send the cron token to Cloud Scheduler jobs"
   printf "%-10s | %-42s | %s\n" "install" "-" "Install all GCP resources for Lumos"
   printf "%-10s | %-42s | %s\n" "run" "lumosagents, lumosdb, lumosdb-agent," "Run local tools and agents"
   printf "%-10s | %-42s | %s\n" "" "lumostradetool, lumostradetool-agent" ""
@@ -110,6 +111,27 @@ targets_for_operation() {
 }
 
 case "$operation" in
+  cron)
+    if [ "$#" -eq 0 ]; then
+      echo "Available cron targets:"
+      echo "  update-jobs  Send the cron token from the secrets file to the Cloud Scheduler jobs"
+      echo "               (in a request header, never in the URL). Options: --only JOB_NAME, --yes"
+      exit 0
+    fi
+    target="$1"
+    shift
+    case "$target" in
+      update-jobs)
+        bash "$SCRIPT_DIR/_update_cron_jobs.sh" "$@"
+        ;;
+      *)
+        echo "Unknown cron target: $target" >&2
+        echo "Available cron targets: update-jobs" >&2
+        exit 2
+        ;;
+    esac
+    ;;
+
   secrets)
     # Secrets operations with targets (download, update)
     if [ "$#" -eq 0 ]; then
