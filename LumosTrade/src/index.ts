@@ -36,6 +36,7 @@ export { OptionExpectedMove } from './processor/Options/OptionExpectedMove';
 export { DateUtils } from './utils/DateUtils';
 export { ErrorHelper } from './utils/ErrorHelper';
 export { LogHelper } from './utils/LogHelper';
+export { describeError, redactSecrets, formatLogArgs, installConsoleRedaction } from './utils/LogRedaction';
 export { LumosDatastore } from './utils/LumosDatastore';
 export { LumosStateHelper } from './utils/LumosStateHelper';
 export { RollupPeriod, RollupUtils } from './utils/RollupUtils';

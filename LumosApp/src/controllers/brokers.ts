@@ -1,7 +1,7 @@
 
 import { Request, Response } from 'express';
 import { getBrokersData } from '../models/brokersModel';
-import { SCHCaller, SecretManager } from 'lumostrade';
+import { SCHCaller, SecretManager, describeError } from 'lumostrade';
 
 export default async function brokersController(
   req: Request,
@@ -33,7 +33,7 @@ export default async function brokersController(
       statusMessage = 'Schwab API has been authorized successfully!';
       statusType = 'success';
     } catch (err) {
-      console.error('Error exchanging authorization code:', err);
+      console.error('Error exchanging authorization code:', describeError(err));
       statusMessage = err instanceof Error ? err.message : 'Failed to complete authorization';
       statusType = 'error';
     }

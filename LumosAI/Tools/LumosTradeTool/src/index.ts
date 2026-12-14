@@ -17,6 +17,11 @@
 import express from 'express';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerTools } from './tools/registerTools.js';
+import { installConsoleRedaction } from 'lumostrade';
+
+// Mask credentials in everything written to the console. Broker API errors carry access tokens in their
+// request headers, and refresh_brokers returns captured console output to the agent.
+installConsoleRedaction();
 
 // NOTE: This service is intended to be deployed to Cloud Run and called by ADK agents
 // via Streamable HTTP MCP at the /mcp endpoint.
