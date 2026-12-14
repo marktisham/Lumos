@@ -69,6 +69,20 @@ function extractRoute(req: Request): string {
   return req.path.replace(/^\/+|\/+$/g, '') || 'home';
 }
 
+/**
+ * Resolve `${route}${extension}` inside baseDir, or return null if the route is not a plain relative path
+ * that stays inside it. This keeps a route like "login/../../request/placeOrders" from reaching a file in
+ * another folder.
+ */
+export function resolveInside(baseDir: string, route: string, extension: string): string | null {
+  if (!route || route.includes('\0') || route.includes('\\')) return null;
+  const segments = route.split('/');
+  if (segments.some(segment => segment === '' || segment === '.' || segment === '..')) return null;
+  const base = path.resolve(baseDir);
+  const resolved = path.resolve(base, `${route}${extension}`);
+  return resolved.startsWith(base + path.sep) ? resolved : null;
+}
+
 function isRequestRoute(route: string): boolean {
   return route.startsWith('request/');
 }
@@ -93,7 +107,10 @@ async function handleRequestRoute(
   if (invalidRequestRoute(requestRoute)) {
     return res.status(400).json({ error: 'Invalid request path' });
   }
-  const requestPath = path.join(requestDir, `${requestRoute}.js`);
+  const requestPath = resolveInside(requestDir, requestRoute, '.js');
+  if (!requestPath) {
+    return res.status(400).json({ error: 'Invalid request path' });
+  }
   if (fs.existsSync(requestPath)) {
     const requestModule = await import(requestPath);
     if (typeof requestModule.default === 'function') {
@@ -122,8 +139,8 @@ async function handleControllerRoute(
   controllersDir: string,
   route: string
 ) {
-  const controllerPath = path.join(controllersDir, `${route}.js`);
-  if (fs.existsSync(controllerPath)) {
+  const controllerPath = resolveInside(controllersDir, route, '.js');
+  if (controllerPath && fs.existsSync(controllerPath)) {
     const controller = await import(controllerPath);
     if (typeof controller.default === 'function') {
       try {
@@ -147,7 +164,8 @@ async function handleControllerRoute(
 }
 
 function handleViewFallback(res: Response, appViews: string, route: string): boolean {
-  if (fs.existsSync(path.join(appViews, `${route}.ejs`))) {
+  const viewPath = resolveInside(appViews, route, '.ejs');
+  if (viewPath && fs.existsSync(viewPath)) {
     res.render(route, {});
     return true;
   }
