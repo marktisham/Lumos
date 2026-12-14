@@ -5,12 +5,17 @@
     <div class="card shadow-sm">
       <div class="card-body">
         <h2 class="card-title text-center mb-4">Lumos Trade Login</h2>
-        <% if (error) { %>
+        <% if (error === 'locked') { %>
+          <div class="alert alert-danger" role="alert">
+            Too many failed attempts. Please wait 15 minutes and try again.
+          </div>
+        <% } else if (error) { %>
           <div class="alert alert-danger" role="alert">
             Incorrect password. Please try again.
           </div>
         <% } %>
-        <form method="POST" action="/login">
+        <% const loginNext = (typeof next === 'string' && next !== '/') ? next : ''; %>
+        <form method="POST" action="/login<%= loginNext ? '?next=' + encodeURIComponent(loginNext) : '' %>">
           <div class="mb-3">
             <label for="password" class="form-label">Password</label>
             <input type="password" class="form-control" id="password" name="password" required autofocus>
