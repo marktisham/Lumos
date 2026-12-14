@@ -530,7 +530,7 @@ delete_environment() {
 }
 
 # List of known actions (from _invoker.sh)
-KNOWN_ACTIONS=("auth" "build" "deploy" "env" "install" "run" "secrets" "service" "sql")
+KNOWN_ACTIONS=("auth" "build" "cron" "deploy" "env" "install" "run" "secrets" "service" "sql")
 
 # Special handling for auth command - bypass environment loading
 if [ "${1:-}" = "auth" ]; then
