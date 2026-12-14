@@ -22,6 +22,7 @@ import cookieParser from 'cookie-parser';
 import { authMiddleware, registerAuthRoutes } from './route/auth';
 import { dynamicControllerLoader } from './route/controller';
 import { errorHandler } from './route/error';
+import { securityHeaders } from './route/securityHeaders';
 import cronRouter from './route/cron';
 import { ErrorHelper, installConsoleRedaction } from 'lumostrade';
 
@@ -43,6 +44,11 @@ const port = process.env.PORT || 8080;
 // Set EJS as the view engine and configure views directory
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
+
+// Security headers and the CSP nonce for inline scripts, on every response
+app.disable('x-powered-by');
+app.locals.cspNonce = '';
+app.use(securityHeaders());
 
 // Parse cookies (the auth middleware reads them). POST bodies are parsed after auth, below.
 app.use(cookieParser());

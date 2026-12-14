@@ -8,8 +8,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link rel="stylesheet" href="/styles.css">
   <script src="/common/htmlUtils.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
-  <script>
+  <script nonce="<%= cspNonce %>">
     window.LUMOS_DEMO_MODE = <%= typeof demoMode !== 'undefined' ? demoMode : false %>;
     window.LUMOS_DEMO_ALLOW_EDITS = <%= typeof demoAllowEdits !== 'undefined' ? demoAllowEdits : false %>;
   </script>

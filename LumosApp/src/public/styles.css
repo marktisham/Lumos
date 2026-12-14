@@ -516,6 +516,20 @@ footer {
   margin-right: 0.5rem;
 }
 
+/* Home tab switch: fade and slide in (replaces the old Alpine x-transition) */
+.home-tab-enter {
+  animation: home-tab-enter 200ms ease-out;
+}
+
+@keyframes home-tab-enter {
+  from { opacity: 0; transform: translateY(1rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-tab-enter { animation: none; }
+}
+
 .home-tab-content {
   padding: 1.5rem 0 3rem 0;
 }

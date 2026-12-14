@@ -25,7 +25,7 @@
 
 <script src="https://code.highcharts.com/highcharts.js"></script>
 <script src="https://code.highcharts.com/highcharts-more.js"></script>
-<script>
+<script nonce="<%= cspNonce %>">
   window.LUMOS_ACCOUNTS = <%- accountsJson.replace(/</g, '\\u003c') %>;
   window.LUMOS_SYMBOL_GROUPS = <%- symbolGroupsJson.replace(/</g, '\\u003c') %>;
   window.lumosAccountsBrokers = <%- JSON.stringify(brokers || []).replace(/</g, '\\u003c') %>;

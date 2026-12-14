@@ -77,7 +77,7 @@
   }
 </style>
 
-<script>
+<script nonce="<%= cspNonce %>">
   window.lumos = window.lumos || {};
   window.lumosAccountsBrokers = <%- JSON.stringify(brokers || []).replace(/</g, '\\u003c') %>;
 </script>
