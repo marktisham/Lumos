@@ -9,6 +9,7 @@ import {
   isCrossSiteNavigation, sendSameSiteLoginHop,
 } from './session';
 import { isLoginBlocked, recordLoginFailure, recordLoginSuccess } from './loginRateLimit';
+import { rejectUnsafeWrite } from './csrf';
 
 // ============================================================================
 // CONSTANTS AND TYPES
@@ -69,6 +70,8 @@ export function authMiddleware(publicPaths: string[] = ['/login', '/logout']): R
     if (hasDotSegment(req.path)) {
       return res.status(400).send('Bad request');
     }
+    // Refuse cross-site writes (CSRF), including to the public login route
+    if (rejectUnsafeWrite(req, res)) return;
 
     // Handle cron auth via query string parameter
     if (req.path.startsWith('/cron')) {
