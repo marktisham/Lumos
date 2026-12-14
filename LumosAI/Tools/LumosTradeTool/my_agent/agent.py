@@ -15,7 +15,7 @@ mcp_url = base_url.rstrip("/") + "/mcp"
 
 root_agent = LlmAgent(
     name="LumosTradeToolTestAgent",
-    model="gemini-2.5-flash",
+    model=os.environ.get('LUMOS_GEMINI_MODEL', 'gemini-3.5-flash-lite'),
     description="Local test agent for LumosTradeTool.",
     tools=[
         McpToolset(

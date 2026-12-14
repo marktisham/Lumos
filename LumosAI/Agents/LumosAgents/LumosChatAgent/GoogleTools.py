@@ -1,3 +1,4 @@
+import os
 import time
 from google.adk.agents import LlmAgent
 from google.adk.tools import agent_tool
@@ -62,7 +63,7 @@ def retry_on_error_callback(callback_context, llm_request, error=None, exception
 
 my_agent_google_search_agent = LlmAgent(
     name='LumosChat_google_search_agent',
-    model='gemini-2.5-flash',
+    model=os.environ.get('LUMOS_GEMINI_MODEL', 'gemini-3.5-flash-lite'),
     description=(
         'Agent specialized in performing Google searches.'
     ),
