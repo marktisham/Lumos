@@ -73,6 +73,12 @@ export async function isAuthenticated(req: Request): Promise<boolean> {
  */
 export function authMiddleware(publicPaths: string[] = ['/login', '/logout']): RequestHandler {
   return asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    // Refuse dot segments before anything else. A path like /login/../request/placeOrders would otherwise
+    // pass as the public /login page and then be mapped to a protected handler.
+    if (hasDotSegment(req.path)) {
+      return res.status(400).send('Bad request');
+    }
+
     // Handle cron auth via query string parameter
     if (req.path.startsWith('/cron')) {
       const secrets = await SecretManager.getSecrets();
@@ -94,8 +100,8 @@ export function authMiddleware(publicPaths: string[] = ['/login', '/logout']): R
       return next();
     }
 
-    // Allow login/logout routes without auth
-    if (publicPaths.some(p => req.path.startsWith(p))) return next();
+    // Allow login/logout routes without auth (exact match, so /loginx or /login/anything is not public)
+    if (publicPaths.some(p => req.path === p || req.path === `${p}/`)) return next();
 
     // All other pages must be authenticated
     if (await isAuthenticated(req)) {
@@ -224,6 +230,20 @@ async function handleAuthenticatedPageAccess(req: Request, res: Response, next: 
 // ============================================================================
 // UTILITY FUNCTIONS
 // ============================================================================
+
+/**
+ * True if the path has a "." or ".." segment, raw or percent-encoded, or a backslash. Browsers and
+ * Cloud Run's front end normalize these away, so a request that still has one is not from the app's pages.
+ */
+export function hasDotSegment(requestPath: string): boolean {
+  let decoded = requestPath;
+  try {
+    decoded = decodeURIComponent(requestPath);
+  } catch {
+    return true;
+  }
+  return decoded.includes('\\') || decoded.split('/').some(segment => segment === '.' || segment === '..');
+}
 
 /**
  * Extract the client IP address from the request.
