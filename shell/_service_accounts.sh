@@ -15,10 +15,10 @@ set -euo pipefail
 : "${PROJECT_ID:?PROJECT_ID must be set}"
 : "${TOOL_SERVICE_ACCOUNT:?TOOL_SERVICE_ACCOUNT must be set}"
 
-# Roles for tool service account
+# Project-wide roles for tool service account.
+# Secret access is granted per secret, and Cloud SQL access is limited to the Lumos
+# instance with an IAM condition (both below), so neither is a project-wide role.
 TOOL_REQUIRED_ROLES=(
-  "roles/secretmanager.secretAccessor"
-  "roles/cloudsql.client"
   "roles/aiplatform.user"
   "roles/datastore.user"
 )
@@ -29,14 +29,18 @@ AGENT_REQUIRED_ROLES=(
   "roles/aiplatform.user"
 )
 
-# Roles for Lumos App service account
+# Project-wide roles for Lumos App service account (secrets and Cloud SQL: see above)
 # Note roles/run.invoker is granted at the service level during deploy. Avoid here for least privelage.
 LUMOSAPP_REQUIRED_ROLES=(
-  "roles/secretmanager.secretAccessor"
-  "roles/cloudsql.client"
   "roles/datastore.user"
   "roles/aiplatform.user"
 )
+
+# Managed by ensure_cloudsql_client_for_instance, not by the project-wide role lists:
+# the role reset below must not remove the conditional binding.
+is_managed_separately() {
+  [ "$1" = "roles/cloudsql.client" ]
+}
 
 # Helper function to create service account if it doesn't exist
 ensure_service_account_exists() {
@@ -182,6 +186,106 @@ if [ -n "${LUMOS_APP_SERVICE_ACCOUNT:-}" ]; then
   ensure_service_account_exists "$LUMOS_APP_SERVICE_ACCOUNT" "Lumos App Service Account" "Service Account for Lumos Web Application"
 fi
 
+# --- Narrow access, granted before the project-wide roles are reset below ---
+# The narrow grants are added first, so no service loses access while the broad
+# project-wide roles are removed.
+
+: "${LUMOS_SECRET_NAME:?LUMOS_SECRET_NAME must be set}"
+: "${SQL_INSTANCE:?SQL_INSTANCE must be set}"
+
+ensure_secret_accessor_binding() {
+  local secret_name="$1"
+  local sa_email="$2"
+
+  if [ -z "${sa_email:-}" ]; then
+    return 0
+  fi
+  if ! gcloud secrets describe "$secret_name" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+    echo "Secret ${secret_name} does not exist yet; its deploy grants access when it creates it."
+    return 0
+  fi
+
+  existing_binding=$(gcloud secrets get-iam-policy "$secret_name" --project="${PROJECT_ID}" --format="json" 2>/dev/null | \
+    jq -r ".bindings[]? | select(.role==\"roles/secretmanager.secretAccessor\") | .members[]? | select(. == \"serviceAccount:${sa_email}\")" 2>/dev/null || true)
+
+  if [ -n "${existing_binding}" ]; then
+    echo "✓ ${sa_email} already has roles/secretmanager.secretAccessor on ${secret_name}"
+  else
+    echo "Adding roles/secretmanager.secretAccessor -> ${sa_email} on ${secret_name}"
+    gcloud secrets add-iam-policy-binding "$secret_name" \
+      --member="serviceAccount:${sa_email}" \
+      --role="roles/secretmanager.secretAccessor" --project="${PROJECT_ID}" --quiet --format=none
+    echo "✅ Bound ${sa_email} to ${secret_name}"
+  fi
+}
+
+remove_secret_accessor_binding() {
+  local secret_name="$1"
+  local sa_email="$2"
+
+  existing_binding=$(gcloud secrets get-iam-policy "$secret_name" --project="${PROJECT_ID}" --format="json" 2>/dev/null | \
+    jq -r ".bindings[]? | select(.role==\"roles/secretmanager.secretAccessor\") | .members[]? | select(. == \"serviceAccount:${sa_email}\")" 2>/dev/null || true)
+  if [ -n "${existing_binding}" ]; then
+    echo "Removing roles/secretmanager.secretAccessor -> ${sa_email} on ${secret_name}"
+    gcloud secrets remove-iam-policy-binding "$secret_name" \
+      --member="serviceAccount:${sa_email}" \
+      --role="roles/secretmanager.secretAccessor" --project="${PROJECT_ID}" --quiet --format=none
+  fi
+}
+
+# Cloud SQL access limited to the Lumos instance by an IAM condition, replacing a
+# project-wide grant (which would also reach any other instance in the project).
+SQL_CONDITION_TITLE="lumos-sql-instance-only"
+SQL_CONDITION_EXPRESSION="resource.name == \"projects/${PROJECT_ID}/instances/${SQL_INSTANCE}\" && resource.service == \"sqladmin.googleapis.com\""
+
+ensure_cloudsql_client_for_instance() {
+  local sa_email="$1"
+  if [ -z "${sa_email:-}" ]; then
+    return 0
+  fi
+  local policy
+  policy=$(gcloud projects get-iam-policy "${PROJECT_ID}" --format=json)
+
+  if [ -n "$(printf '%s' "$policy" | jq -r --arg m "serviceAccount:${sa_email}" --arg t "$SQL_CONDITION_TITLE" \
+      '.bindings[]? | select(.role=="roles/cloudsql.client" and (.condition.title? == $t) and (.members | index($m))) | .role')" ]; then
+    echo "✓ ${sa_email} already has roles/cloudsql.client limited to ${SQL_INSTANCE}"
+  else
+    echo "Adding roles/cloudsql.client -> ${sa_email}, limited to ${SQL_INSTANCE}"
+    gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+      --member="serviceAccount:${sa_email}" \
+      --role="roles/cloudsql.client" \
+      --condition="expression=${SQL_CONDITION_EXPRESSION},title=${SQL_CONDITION_TITLE},description=Lumos may connect only to its own Cloud SQL instance" \
+      --quiet --format=none
+  fi
+
+  if [ -n "$(printf '%s' "$policy" | jq -r --arg m "serviceAccount:${sa_email}" \
+      '.bindings[]? | select(.role=="roles/cloudsql.client" and (.condition == null) and (.members | index($m))) | .role')" ]; then
+    echo "Removing project-wide roles/cloudsql.client -> ${sa_email}"
+    gcloud projects remove-iam-policy-binding "${PROJECT_ID}" \
+      --member="serviceAccount:${sa_email}" \
+      --role="roles/cloudsql.client" \
+      --condition=None \
+      --quiet --format=none
+  fi
+}
+
+echo "🔐 Granting secret access per secret..."
+# lumos-app and the trade tool read the lumos secret; LumosDB (tool account) mounts its
+# tools.yaml and password secrets. The agents read no secrets.
+ensure_secret_accessor_binding "$LUMOS_SECRET_NAME" "${TOOL_SERVICE_ACCOUNT}"
+ensure_secret_accessor_binding "$LUMOS_SECRET_NAME" "${LUMOS_APP_SERVICE_ACCOUNT:-}"
+if [ -n "${TOOL_LUMOSDB_SERVICE_NAME:-}" ]; then
+  ensure_secret_accessor_binding "${TOOL_LUMOSDB_SERVICE_NAME}-tools-yaml" "${TOOL_SERVICE_ACCOUNT}"
+  ensure_secret_accessor_binding "${TOOL_LUMOSDB_SERVICE_NAME}-sql-password" "${TOOL_SERVICE_ACCOUNT}"
+fi
+if [ -n "${AGENT_SERVICE_ACCOUNT:-}" ]; then
+  remove_secret_accessor_binding "$LUMOS_SECRET_NAME" "${AGENT_SERVICE_ACCOUNT}"
+fi
+
+echo "🗄️  Limiting Cloud SQL access to ${SQL_INSTANCE}..."
+ensure_cloudsql_client_for_instance "${TOOL_SERVICE_ACCOUNT}"
+ensure_cloudsql_client_for_instance "${LUMOS_APP_SERVICE_ACCOUNT:-}"
+
 # --- Process TOOL_SERVICE_ACCOUNT ---
 
 echo "🔑 Configuring IAM bindings for tool service account: ${TOOL_SERVICE_ACCOUNT} on project ${PROJECT_ID}"
@@ -216,7 +320,7 @@ if [ -n "${existing_roles}" ]; then
           break
         fi
       done
-      if [ "${is_required}" = "false" ]; then
+      if [ "${is_required}" = "false" ] && ! is_managed_separately "${role}"; then
         roles_to_remove+=("${role}")
       fi
     fi
@@ -230,7 +334,7 @@ if [ ${#roles_to_remove[@]} -gt 0 ]; then
     echo "  Removing: ${role} -> ${TOOL_SERVICE_ACCOUNT}"
     gcloud projects remove-iam-policy-binding "${PROJECT_ID}" \
       --member="serviceAccount:${TOOL_SERVICE_ACCOUNT}" \
-      --role="${role}" --quiet >/dev/null 2>&1 || true
+      --role="${role}" --condition=None --quiet --format=none || echo "  ⚠️  Could not remove ${role}" >&2
   done
 else
   echo "✓ No unnecessary roles to remove"
@@ -243,7 +347,7 @@ if [ ${#roles_to_add[@]} -gt 0 ]; then
     echo "  Adding: ${r} -> ${TOOL_SERVICE_ACCOUNT}"
     gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
       --member="serviceAccount:${TOOL_SERVICE_ACCOUNT}" \
-      --role="${r}" --quiet
+      --role="${r}" --condition=None --quiet --format=none
   done
 else
   echo "✓ All required roles already present"
@@ -301,7 +405,7 @@ if [ -n "${AGENT_SERVICE_ACCOUNT:-}" ]; then
             break
           fi
         done
-        if [ "${is_required}" = "false" ]; then
+        if [ "${is_required}" = "false" ] && ! is_managed_separately "${role}"; then
           roles_to_remove+=("${role}")
         fi
       fi
@@ -315,7 +419,7 @@ if [ -n "${AGENT_SERVICE_ACCOUNT:-}" ]; then
       echo "  Removing: ${role} -> ${AGENT_SERVICE_ACCOUNT}"
       gcloud projects remove-iam-policy-binding "${PROJECT_ID}" \
         --member="serviceAccount:${AGENT_SERVICE_ACCOUNT}" \
-        --role="${role}" --quiet >/dev/null 2>&1 || true
+        --role="${role}" --condition=None --quiet --format=none || echo "  ⚠️  Could not remove ${role}" >&2
     done
   else
     echo "✓ No unnecessary roles to remove"
@@ -328,7 +432,7 @@ if [ -n "${AGENT_SERVICE_ACCOUNT:-}" ]; then
       echo "  Adding: ${r} -> ${AGENT_SERVICE_ACCOUNT}"
       gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
         --member="serviceAccount:${AGENT_SERVICE_ACCOUNT}" \
-        --role="${r}" --quiet
+        --role="${r}" --condition=None --quiet --format=none
     done
   else
     echo "✓ All required roles already present"
@@ -407,7 +511,7 @@ if [ -n "${LUMOS_APP_SERVICE_ACCOUNT:-}" ]; then
             break
           fi
         done
-        if [ "${is_required}" = "false" ]; then
+        if [ "${is_required}" = "false" ] && ! is_managed_separately "${role}"; then
           roles_to_remove+=("${role}")
         fi
       fi
@@ -421,7 +525,7 @@ if [ -n "${LUMOS_APP_SERVICE_ACCOUNT:-}" ]; then
       echo "  Removing: ${role} -> ${LUMOS_APP_SERVICE_ACCOUNT}"
       gcloud projects remove-iam-policy-binding "${PROJECT_ID}" \
         --member="serviceAccount:${LUMOS_APP_SERVICE_ACCOUNT}" \
-        --role="${role}" --quiet >/dev/null 2>&1 || true
+        --role="${role}" --condition=None --quiet --format=none || echo "  ⚠️  Could not remove ${role}" >&2
     done
   else
     echo "✓ No unnecessary roles to remove"
@@ -434,7 +538,7 @@ if [ -n "${LUMOS_APP_SERVICE_ACCOUNT:-}" ]; then
       echo "  Adding: ${r} -> ${LUMOS_APP_SERVICE_ACCOUNT}"
       gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
         --member="serviceAccount:${LUMOS_APP_SERVICE_ACCOUNT}" \
-        --role="${r}" --quiet
+        --role="${r}" --condition=None --quiet --format=none
     done
   else
     echo "✓ All required roles already present"
@@ -479,38 +583,5 @@ if [ -n "${LUMOS_APP_SERVICE_ACCOUNT:-}" ]; then
 fi
 
 echo "--- End summary ---\n"
-
-# --- Ensure secret accessor binding for necessary service accounts ---
-ensure_secret_accessor_binding() {
-  local secret_name="$1"
-  local sa_email="$2"
-
-  if [ -z "${sa_email:-}" ]; then
-    return 0
-  fi
-
-  existing_binding=$(gcloud secrets get-iam-policy "$secret_name" --project="${PROJECT_ID}" --format="json" 2>/dev/null | \
-    jq -r ".bindings[]? | select(.role==\"roles/secretmanager.secretAccessor\") | .members[]? | select(. == \"serviceAccount:${sa_email}\")" 2>/dev/null || true)
-
-  if [ -n "${existing_binding}" ]; then
-    echo "✓ ${sa_email} already has roles/secretmanager.secretAccessor on ${secret_name}"
-  else
-    echo "Adding roles/secretmanager.secretAccessor -> ${sa_email} on ${secret_name}"
-    gcloud secrets add-iam-policy-binding "$secret_name" \
-      --member="serviceAccount:${sa_email}" \
-      --role="roles/secretmanager.secretAccessor" --project="${PROJECT_ID}" --quiet
-    echo "✅ Bound ${sa_email} to ${secret_name}"
-  fi
-}
-
-# Bind the lumos secret to tool/agent/app service accounts
-: "${LUMOS_SECRET_NAME:?LUMOS_SECRET_NAME must be set}"
-ensure_secret_accessor_binding "$LUMOS_SECRET_NAME" "${TOOL_SERVICE_ACCOUNT}"
-if [ -n "${AGENT_SERVICE_ACCOUNT:-}" ]; then
-  ensure_secret_accessor_binding "$LUMOS_SECRET_NAME" "${AGENT_SERVICE_ACCOUNT}"
-fi
-if [ -n "${LUMOS_APP_SERVICE_ACCOUNT:-}" ]; then
-  ensure_secret_accessor_binding "$LUMOS_SECRET_NAME" "${LUMOS_APP_SERVICE_ACCOUNT}"
-fi
 
 echo "✅ IAM roles reset and applied successfully."
