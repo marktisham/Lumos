@@ -20,7 +20,12 @@ fi
 SERVICE_NAME="${TOOL_LUMOSDB_SERVICE_NAME:-lumos-mcp-db}"
 
 # Hardcoded google docker image file location. MCP Toolbox for Databases.
-IMAGE_URL="us-central1-docker.pkg.dev/database-toolbox/toolbox/toolbox:latest"
+# Pinned by digest to the version running today (toolbox 0.26.0), so a deploy never
+# picks up a new toolbox release by surprise. Moving to toolbox 1.x is a separate,
+# tested change (tools.yaml loads on 1.20.0; --tools-file is deprecated there in
+# favor of --config). Google now tags this image "deprecated-public-image-4d9121e";
+# if it is ever removed, the deploy fails instead of silently switching versions.
+IMAGE_URL="us-central1-docker.pkg.dev/database-toolbox/toolbox/toolbox@sha256:4d9121e55656bdee1bff39163bf2d1b98ecb900c85214fe340543a0ff77ef6fd"
 
 # 1. Initialization
 gcloud config set project "$PROJECT_ID"

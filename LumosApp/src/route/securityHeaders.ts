@@ -23,14 +23,15 @@ import { Request, Response, NextFunction, RequestHandler } from 'express';
 // page loads on its own: chat output is model-written and can be steered by
 // prompt injection, so images, fetches and form posts may only go to this
 // site (plus the Highcharts export server for chart downloads). Scripts must
-// come from this site or the two pinned CDNs, or carry the per-request nonce
+// come from this site or the pinned CDN, or carry the per-request nonce
 // (res.locals.cspNonce) that every inline <script> in the views uses.
 //
 // Set LUMOS_CSP_REPORT_ONLY=true to send the policy as report-only (the browser
 // logs violations to the console but blocks nothing), as an escape hatch if a
 // page turns out to need something the policy does not allow.
 
-const SCRIPT_HOSTS = ['https://cdn.jsdelivr.net', 'https://code.highcharts.com'];
+// Every CDN script is pinned to an exact version with an integrity hash
+const SCRIPT_HOSTS = ['https://cdn.jsdelivr.net'];
 const STYLE_HOSTS = ['https://cdnjs.cloudflare.com']; // Font Awesome
 const FONT_HOSTS = ['https://cdnjs.cloudflare.com'];
 const FORM_HOSTS = ['https://export.highcharts.com']; // Highcharts server-side export fallback

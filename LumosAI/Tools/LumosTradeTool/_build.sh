@@ -22,13 +22,13 @@ if [ -f "${LUMOS_ROOT_DIR}/package.json" ]; then
   # Ensure root dependencies are installed (includes TypeScript)
   if [ ! -d "${LUMOS_ROOT_DIR}/node_modules" ]; then
     echo "Installing root dependencies (includes TypeScript)..."
-    (cd "${LUMOS_ROOT_DIR}" && npm install)
+    (cd "${LUMOS_ROOT_DIR}" && npm ci)
   fi
   
   echo "Ensuring LumosTrade dependencies are installed..."
   if [ ! -d "${LUMOS_TRADE_DIR}/node_modules" ]; then
     echo "Installing LumosTrade dependencies..."
-    (cd "${LUMOS_TRADE_DIR}" && npm install)
+    (cd "${LUMOS_TRADE_DIR}" && npm ci)
   fi
   
   echo "Building LumosTrade..."
@@ -45,14 +45,10 @@ fi
 # 2) Install deps + build this tool
 cd "${SCRIPT_DIR}"
 
-if [ ! -d node_modules ]; then
-  echo "Installing LumosTradeTool dependencies..."
-  npm install
-else
-  # Ensure lumostrade link is fresh after rebuild
-  echo "Refreshing lumostrade dependency link..."
-  npm install lumostrade
-fi
+# Install exactly what package-lock.json lists (this also refreshes the
+# lumostrade link after a rebuild, without rewriting the lockfile)
+echo "Installing LumosTradeTool dependencies..."
+npm ci --no-audit --no-fund
 
 echo "Building LumosTradeTool..."
 npm run build

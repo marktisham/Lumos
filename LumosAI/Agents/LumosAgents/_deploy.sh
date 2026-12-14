@@ -69,6 +69,15 @@ echo "🔨 Building the container with Cloud Build and pushing to ${IMAGE_URL}..
 # and allows us to cache the image.
 gcloud builds submit --tag "${IMAGE_URL}" . --project "${PROJECT_ID}"
 
+# Deploy the exact image this run built, by digest, not whatever :latest points to
+IMAGE_DIGEST=$(gcloud artifacts docker images describe "${IMAGE_URL}" --project "${PROJECT_ID}" --format='value(image_summary.digest)')
+if [[ ! "${IMAGE_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+  echo "ERROR: could not resolve the digest of ${IMAGE_URL}" >&2
+  exit 1
+fi
+DEPLOY_IMAGE="${IMAGE_URL%:*}@${IMAGE_DIGEST}"
+echo "📌 Deploying image ${DEPLOY_IMAGE}"
+
 # 3. DEPLOY
 echo "🚢 Deploying to Cloud Run ($SERVICE_NAME) in region $REGION..."
 
@@ -105,7 +114,7 @@ cat "${ENV_FILE}"
 
 # Note: --no-allow-unauthenticated ensures restricted access (requires IAM)
 if ! gcloud run deploy "$SERVICE_NAME" \
-    --image="$IMAGE_URL" \
+    --image="$DEPLOY_IMAGE" \
     --region="$REGION" \
     --service-account="$AGENT_SERVICE_ACCOUNT" \
     --env-vars-file="${ENV_FILE}" \
