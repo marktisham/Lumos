@@ -44,10 +44,8 @@ const port = process.env.PORT || 8080;
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
-// Parse cookies and POST bodies
+// Parse cookies (the auth middleware reads them). POST bodies are parsed after auth, below.
 app.use(cookieParser());
-app.use(express.urlencoded({ extended: true }));
-app.use(express.json());
 
 // Inject any common variables used by all views
 app.use((req: Request, res: Response, next: NextFunction) => {
@@ -61,6 +59,11 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 
 // Use shared auth middleware
 app.use(authMiddleware());
+
+// Parse POST bodies only after auth, so a request without a session is refused before its body is read.
+// /login is public, so its form body is still parsed; bodies that don't parse get a 400 from errorHandler.
+app.use(express.urlencoded({ extended: true }));
+app.use(express.json());
 
 // Use express-ejs-layouts and set layouts directory (must be before any routes that use res.render)
 app.use(expressLayouts);
