@@ -50,12 +50,14 @@ app.get('/', (_req, res) => {
 // MCP server bootstrapping
 //
 // Add new tools under `src/tools/` and register them in `src/tools/index.ts`.
-const mcpServer = new McpServer({
-  name: 'LumosTradeTool',
-  version: '0.1.0',
-});
-
-registerTools(mcpServer);
+function createMcpServer(): McpServer {
+  const server = new McpServer({
+    name: 'LumosTradeTool',
+    version: '0.1.0',
+  });
+  registerTools(server);
+  return server;
+}
 
 // Wire MCP Streamable HTTP endpoint
 // The ADK client expects /mcp (see StreamableHTTPConnectionParams in LumosChat).
@@ -63,7 +65,7 @@ registerTools(mcpServer);
 // The MCP SDK provides a helper to attach to an HTTP framework; the exact handler
 // is implemented in a tiny adapter module so this file stays small.
 import { attachMcpStreamableHttpEndpoint } from './mcpHttpAdapter.js';
-attachMcpStreamableHttpEndpoint({ app, mcpServer, path: '/mcp' });
+attachMcpStreamableHttpEndpoint({ app, createServer: createMcpServer, path: '/mcp' });
 
 app.listen(port, () => {
   // eslint-disable-next-line no-console
