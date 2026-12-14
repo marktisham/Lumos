@@ -80,16 +80,29 @@ describe('Refresh', () => {
 describe('Test connections', () => {
   const noKeys = { isAuthorized: false, authUrl: '#', timeRemaining: null, tokenExpired: true, secretsValid: false };
   const click = (document: Document) => (document.getElementById('testConnectionsButton') as HTMLButtonElement).click();
-  const row = (document: Document, broker: string) => document.querySelector(`#connectionTestResults [data-test-result="${broker}"]`)!;
+  const row = (document: Document, broker: string) => document.querySelector(`[data-test-result="${broker}"]`)!;
 
-  test('one button in the page header tests every broker; the cards have none of their own', () => {
+  test('one green button in the page header tests every broker; the cards have none of their own', () => {
     const { document } = loadPage('https://lumos.example/brokers');
     const buttons = document.querySelectorAll('#testConnectionsButton');
     expect(buttons).toHaveLength(1);
     expect(buttons[0].getAttribute('data-test-brokers')).toBe('etrade,schwab');
     expect(buttons[0].closest('.card-body')!.firstElementChild!.contains(buttons[0])).toBe(true);
+    expect(buttons[0].classList.contains('btn-success')).toBe(true);
+    expect(buttons[0].className).not.toMatch(/primary/);
     expect(document.querySelectorAll('[data-test-broker]')).toHaveLength(0);
-    expect(document.getElementById('connectionTestResults')!.classList.contains('d-none')).toBe(true);
+  });
+
+  test('each broker has its own result area inside its section, hidden until a test runs', () => {
+    const { document } = loadPage('https://lumos.example/brokers');
+    const sections = [...document.querySelectorAll('h3')].map(h => h.closest('.border.rounded')!);
+    expect(sections.map(s => s.querySelector('h3')!.textContent)).toEqual(['E*TRADE API', 'Charles Schwab API']);
+    expect(sections[0].querySelector('[data-test-result="etrade"]')).not.toBeNull();
+    expect(sections[1].querySelector('[data-test-result="schwab"]')).not.toBeNull();
+    for (const broker of ['etrade', 'schwab']) {
+      expect(document.querySelectorAll(`[data-test-result="${broker}"]`)).toHaveLength(1);
+      expect(row(document, broker).classList.contains('d-none')).toBe(true);
+    }
   });
 
   test('a broker without API keys is left out, and with none the button is hidden', () => {
@@ -111,7 +124,8 @@ describe('Test connections', () => {
     // While waiting: the button is busy and each broker shows a placeholder
     expect(button.disabled).toBe(true);
     expect(button.textContent).toContain('Testing...');
-    expect(document.getElementById('connectionTestResults')!.classList.contains('d-none')).toBe(false);
+    expect(row(document, 'etrade').classList.contains('d-none')).toBe(false);
+    expect(row(document, 'schwab').classList.contains('d-none')).toBe(false);
     expect(row(document, 'etrade').textContent).toContain('Testing E*TRADE...');
     expect(row(document, 'schwab').textContent).toContain('Testing Schwab...');
 
@@ -163,7 +177,8 @@ describe('Test connections', () => {
     await flush();
     click(document);
     await flush();
-    expect(document.querySelectorAll('#connectionTestResults [data-test-result]')).toHaveLength(1);
+    expect(document.querySelector('[data-test-result="etrade"]')).toBeNull();
+    expect(row(document, 'schwab').querySelectorAll('.alert')).toHaveLength(1);
   });
 });
 

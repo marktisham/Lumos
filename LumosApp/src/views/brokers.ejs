@@ -7,7 +7,7 @@
           <span class="text-muted small">Status as of <%= new Date().toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', second: '2-digit' }) %> ET</span>
           <% const testableBrokers = [['etrade', etrade], ['schwab', schwab]].filter(([, b]) => b && b.secretsValid).map(([key]) => key); %>
           <% if (testableBrokers.length > 0) { %>
-            <button type="button" id="testConnectionsButton" class="btn btn-outline-primary btn-sm" data-test-brokers="<%= testableBrokers.join(',') %>" title="Check that Lumos can reach each broker">
+            <button type="button" id="testConnectionsButton" class="btn btn-success btn-sm" data-test-brokers="<%= testableBrokers.join(',') %>" title="Check that Lumos can reach each broker">
               <i class="fa-solid fa-plug-circle-check me-1"></i>Test connections
             </button>
           <% } %>
@@ -16,7 +16,6 @@
           </a>
         </div>
       </div>
-      <div id="connectionTestResults" class="mb-4 d-none" aria-live="polite"></div>
 
       <!-- Zero State Message -->
       <% if (typeof inZeroState !== 'undefined' && inZeroState) { %>
@@ -86,6 +85,7 @@
             <i class="fa-solid fa-key me-2"></i>
             <%= etrade.isAuthorized ? 'Re-authorize E*TRADE API' : 'Authorize E*TRADE API' %>
           </button>
+          <div class="mt-3 d-none" data-test-result="etrade" aria-live="polite"></div>
 
           
           <!-- Verification Code Form (initially hidden) -->
@@ -159,6 +159,7 @@
             <i class="fa-solid fa-key me-2"></i>
             <%= schwab.isAuthorized ? 'Re-authorize Schwab API' : 'Authorize Schwab API' %>
           </a>
+          <div class="mt-3 d-none" data-test-result="schwab" aria-live="polite"></div>
 
           <% if (!schwab.isAuthorized || schwab.tokenExpired) { %>
             <div class="alert alert-danger mt-3">
