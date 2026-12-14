@@ -1,14 +1,9 @@
 // Client-side TypeScript for Chat page
 
-// Declare marked library (loaded via CDN)
-declare const marked: {
-  parse: (markdown: string) => string;
-};
-
-// Declare DOMPurify library (loaded via CDN) used to sanitize rendered model output
-declare const DOMPurify: {
-  sanitize: (html: string) => string;
-};
+// marked and DOMPurify are loaded via CDN; createChatMarkdownRenderer comes from
+// common/chatMarkdown.js, loaded just before this file
+declare const marked: any;
+declare const DOMPurify: any;
 
 // Types
 interface ChatMessage {
@@ -606,11 +601,13 @@ function isSessionNotFoundError(message: string): boolean {
   );
 }
 
-// Markdown -> sanitized HTML for model output. Falls back to escaped text if DOMPurify did not load.
+// Markdown -> sanitized HTML for model output (no remote images or media; see
+// common/chatMarkdown.ts). Falls back to escaped text if a library did not load.
+let chatMarkdownRenderer: ((markdown: string) => string) | null = null;
 function renderChatMarkdown(markdown: string): string {
-  const html = marked.parse(markdown);
-  if (typeof DOMPurify !== 'undefined') {
-    return DOMPurify.sanitize(html);
+  if (typeof marked !== 'undefined' && typeof DOMPurify !== 'undefined' && typeof createChatMarkdownRenderer === 'function') {
+    chatMarkdownRenderer = chatMarkdownRenderer || createChatMarkdownRenderer(marked, DOMPurify);
+    return chatMarkdownRenderer(markdown);
   }
   return escapeHtml(markdown).replace(/\n/g, '<br>');
 }

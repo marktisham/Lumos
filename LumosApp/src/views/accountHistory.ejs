@@ -72,7 +72,7 @@
 </section>
 
 <script src="https://code.highcharts.com/highcharts.js"></script>
-<script>
+<script nonce="<%= cspNonce %>">
   window.lumos = window.lumos || {};
   window.lumos.milestones = <%- JSON.stringify(milestones).replace(/</g, '\\u003c') %>;
   window.lumos.showMilestonesOnCharts = <%- JSON.stringify(typeof showMilestonesOnCharts === 'undefined' ? true : showMilestonesOnCharts) %>;

@@ -16,7 +16,7 @@
 </section>
 
 <script src="https://code.highcharts.com/highcharts.js"></script>
-<script>
+<script nonce="<%= cspNonce %>">
   <%# Escape "<" so a name containing "</script>" cannot end this script block %>
   window.LUMOS_ACCOUNTS = <%- accountsJson.replace(/</g, '\\u003c') %>;
   window.LUMOS_SYMBOL_GROUPS = <%- symbolGroupsJson.replace(/</g, '\\u003c') %>;

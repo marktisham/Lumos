@@ -1,7 +1,7 @@
 import time
 from google.adk.agents import LlmAgent
 from google.adk.apps import App
-from .GoogleTools import google_search_agent_tool, url_context_agent_tool
+from .GoogleTools import google_search_agent_tool
 from .MyTools import lumosdb_toolset, lumostrade_toolset
 
 # ============================================================================
@@ -93,7 +93,8 @@ Definitions:
 
 Tool priority:
 - Use Lumos tools first when applicable.
-- Use Google Search and/or URL context tools only when Lumos tools do not suffice.
+- Use Google Search only when Lumos tools do not suffice.
+- You cannot open or fetch web pages or URLs. If the user asks you to read a URL, say so and offer a Google Search instead.
 - If the get_quotes tool is used to get a stock price and returns no data or fails, automatically fall back to using Google Search to find the current stock price.
 - If Google Search is used to answer, explicitly mention in the response that the result is from google search.
 
@@ -126,7 +127,6 @@ Error handling:
         lumosdb_toolset,
         lumostrade_toolset,
         google_search_agent_tool,
-        url_context_agent_tool,
     ],
     before_model_callback=[rate_limit_callback],
     on_model_error_callback=[retry_on_error_callback],

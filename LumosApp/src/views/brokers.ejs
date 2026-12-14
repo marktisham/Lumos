@@ -219,7 +219,7 @@
 </section>
 <% } %>
 
-<script>
+<script nonce="<%= cspNonce %>">
   // Expose zero state flag to client-side JS so we can reload the page after import if needed
   window.IN_ZERO_STATE = <%= typeof inZeroState !== 'undefined' && inZeroState ? 'true' : 'false' %>;
   console.log('IN_ZERO_STATE=', window.IN_ZERO_STATE);
