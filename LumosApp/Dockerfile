@@ -42,5 +42,8 @@ RUN npm ci --omit=dev --no-audit --no-fund
 ENV PORT=8080
 EXPOSE 8080
 
+# Run as the unprivileged user that the node image provides, not root
+USER node
+
 # Start the compiled application
 CMD ["node", "dist/index.js"]
